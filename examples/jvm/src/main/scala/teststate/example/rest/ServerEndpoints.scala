@@ -11,7 +11,7 @@ object ServerEndpoints {
   private val userPost = Endpoints.userPost
     .serverLogic[IO] { user =>
       Database.global.post(user) map {
-        case true  => Right((s"/users/${user.id}", user))
+        case true  => Right((user, s"/users/${user.id}"))
         case false => Left(s"User already exists: ${user.id}")
       }
     }

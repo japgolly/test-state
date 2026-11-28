@@ -18,9 +18,8 @@ object Endpoints {
     .in("users")
     .in(jsonBody[User])
     .errorOut(statusCode(StatusCode.Conflict).and(stringBody))
-    .out(statusCode(StatusCode.Created))
+    .out(statusCode(StatusCode.Created).and(jsonBody[User]))
     .out(header[String]("Location"))
-    .out(jsonBody[User])
 
   val userDelete = endpoint
     .delete
