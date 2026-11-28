@@ -338,10 +338,7 @@ final case class RunnableTest[F[_], R, O, S, E](test        : Test[F, R, O, S, E
     copy(test = test.trans(t), callbacks = callbacks.map(_.trans(t)))
 
   def withCallbacks(c: RunCallbacks[F, R, O, S, E]): RunnableTest[F, R, O, S, E] =
-    withCallbacks(Some(c))
-
-  def withCallbacks(o: Option[RunCallbacks[F, R, O, S, E]]): RunnableTest[F, R, O, S, E] =
-    copy(callbacks = o)
+    copy(callbacks = Some(callbacks.fold(c)(_ ++ c)))
 
   def run(): F[Report[E]] = {
     // Suspend refFnFn() inside F so lazy/repeatable effects get a fresh ref per execution (e.g. withLazyRef)
