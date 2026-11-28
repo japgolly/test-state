@@ -26,6 +26,5 @@ object Endpoints {
     .delete
     .in("users" / path[UUID]("id"))
     .errorOut(statusCode(StatusCode.NotFound).and(stringBody))
-    .out(statusCode(StatusCode.Ok))
     .out(jsonBody[User])
 }
