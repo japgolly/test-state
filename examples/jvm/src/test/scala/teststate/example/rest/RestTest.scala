@@ -22,8 +22,10 @@ object RestTest extends TestSuite {
     ).use { case (server, http) =>
       for {
         id      <- IO.delay(UUID.randomUUID())
-        baseUrl <- IO.delay(Uri.unsafeApply("127.0.0.1", server.address.getPort))
-        ref     <- IO.pure(Ref(id, baseUrl, http))
+        _       <- IO.println(s"Test user ID: $id")
+        baseUri <- IO.delay(Uri.unsafeApply("127.0.0.1", server.address.getPort))
+        _       <- IO.println(s"REST server uri: $baseUri")
+        ref      = Ref(id, baseUri, http)
         report  <- test(ref)
       } yield report.assert(useFailSettingsOnPass = true)
     }
