@@ -291,7 +291,7 @@ object Runner {
   }
 
   def run[F[_], R, O, S, E](test: Test[F, R, O, S, E])
-                           (initialState: S, refFn: () => R, callbacks: Option[RunCallbacks[F, R, O, S, E]]): F[Report[E]] = {
+                           (initialState: S, refFn: () => R, callbacks: Option[Callbacks[F, R, O, S, E]]): F[Report[E]] = {
     val runner = new Runner[F, R, O, S, E](test.retryPolicy, callbacks)(test.executionModel, test.attempt)
     runner.run(test)(initialState, refFn)
   }
@@ -336,7 +336,7 @@ object Runner {
 /**
   * Internal use only. Not thread-safe (due to mutable stats). Don't expose.
   */
-private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callbacks: Option[RunCallbacks[F, R, O, S, E]])
+private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callbacks: Option[Callbacks[F, R, O, S, E]])
                                             (implicit EM: ExecutionModel[F], attempt: ErrorHandler[E]) {
   import Runner.{ActionResultF => _, _}
 

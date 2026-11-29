@@ -323,7 +323,7 @@ final case class TestWithInitialState[F[_], R, O, S, E](test: Test[F, R, O, S, E
 final case class RunnableTest[F[_], R, O, S, E](test        : Test[F, R, O, S, E],
                                                 initialState: S,
                                                 refFnFn     : () => () => R,
-                                                callbacks   : Option[RunCallbacks[F, R, O, S, E]],
+                                                callbacks   : Option[Callbacks[F, R, O, S, E]],
                                                ) {
 
   def plan = test.plan
@@ -337,7 +337,7 @@ final case class RunnableTest[F[_], R, O, S, E](test        : Test[F, R, O, S, E
   def trans[G[_]: ExecutionModel](t: F ~~> G): RunnableTest[G, R, O, S, E] =
     copy(test = test.trans(t), callbacks = callbacks.map(_.trans(t)))
 
-  def withCallbacks(c: RunCallbacks[F, R, O, S, E]): RunnableTest[F, R, O, S, E] =
+  def withCallbacks(c: Callbacks[F, R, O, S, E]): RunnableTest[F, R, O, S, E] =
     copy(callbacks = Some(callbacks.fold(c)(_ ++ c)))
 
   def run(): F[Report[E]] = {
