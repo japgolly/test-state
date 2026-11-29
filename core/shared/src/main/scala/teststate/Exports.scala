@@ -11,6 +11,8 @@ trait Exports
      with run.RunImplicits
      with util.Exports {
 
+  type Id[A] = A
+
   type Display[E] = teststate.typeclass.Display[E]
   val Display = teststate.typeclass.Display
 
