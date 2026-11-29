@@ -110,7 +110,7 @@ val loop = dsl.loop("Count to 3") { ros =>
 }
 
 val counter = new Counter(0)
-val report = Plan.action(loop).test(observer).stateless.withRef(counter).run()
+val report = Plan.action(loop).withObserver(observer).withoutState.withRef(counter).run()
 ```
 
 which generates a report like this:
