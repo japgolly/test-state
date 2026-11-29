@@ -7,5 +7,5 @@ package teststate.example.react
   */
 object TestState
   extends teststate.Exports
-     with teststate.ExtScalaJsReact
+     with teststate.ScalaJsReactSupport
      with teststate.domzipper.sizzle.Exports

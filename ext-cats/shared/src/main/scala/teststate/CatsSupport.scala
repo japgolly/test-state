@@ -5,7 +5,7 @@ import cats.arrow.Profunctor
 import teststate.Exports._
 import teststate.{typeclass => T}
 
-trait ExtCats extends T.Equal.ImplicitsLowPri {
+trait CatsSupport extends T.Equal.ImplicitsLowPri {
 
   implicit def catsMonoidMonoComposableEmpty[Op, A](implicit e: Empty[A], c: T.PolyComposable.Mono[Op, A]): Monoid[A] =
     new Monoid[A] {
@@ -39,4 +39,10 @@ trait ExtCats extends T.Equal.ImplicitsLowPri {
     Equal(e.eqv)
 }
 
+object CatsSupport extends CatsSupport
+
+@deprecated("Use CatsSuport", "3.2.0")
+trait ExtCats extends CatsSupport
+
+@deprecated("Use CatsSuport", "3.2.0")
 object ExtCats extends ExtCats

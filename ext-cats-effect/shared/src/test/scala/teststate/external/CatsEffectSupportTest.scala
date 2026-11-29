@@ -2,10 +2,10 @@ package teststate.external
 
 object TestState
   extends teststate.Exports
-  with teststate.ExtZio
+  with teststate.CatsEffectSupport
 
 object CompilationTest {
   import TestState._
 
-  val taskDsl = Dsl.task[Unit, Unit, Unit]
+  val ioDsl = Dsl.io[Unit, Unit, Unit]
 }

@@ -3,19 +3,19 @@ package teststate
 import nyaya.gen._
 import nyaya.test.Settings
 import teststate.Exports._
-import teststate.ExtNyaya._
+import teststate.NyayaSupport._
 import teststate.data.ROS
 
-trait ExtNyaya {
+trait NyayaSupport {
   implicit def toDslNyayaOps[F[_], R, O, S, E](dsl: Dsl[F, R, O, S, E]): DslNyayaOps[F, R, O, S, E] =
     new DslNyayaOps(dsl)
 }
 
-object ExtNyaya extends ExtNyaya {
+object NyayaSupport extends NyayaSupport {
 
   final class DslNyayaOps[F[_], R, O, S, E](private val dsl: Dsl[F, R, O, S, E]) extends AnyVal with Dsl.Types[F, R, O, S, E] {
     def genActions(name: ActionName)(g: Gen[Actions])(implicit s: Settings): Actions =
-      ExtNyaya.genActions(g)(name)(s)
+      NyayaSupport.genActions(g)(name)(s)
 
     def genActionsBy(name: ActionName)(g: ROS => Gen[Actions])(implicit s: Settings): Actions = {
       val total = s.sampleSize.value
@@ -44,3 +44,9 @@ object ExtNyaya extends ExtNyaya {
       .combine
       .group(name)
 }
+
+@deprecated("Use NyayaSuport", "3.2.0")
+trait ExtNyaya extends NyayaSupport
+
+@deprecated("Use NyayaSuport", "3.2.0")
+object ExtNyaya extends ExtNyaya

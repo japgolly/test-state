@@ -39,11 +39,11 @@
          with teststate.domzipper.jsoup.Exports    // This already extends Core
          with teststate.domzipper.selenium.Exports // This already extends Core
          with teststate.domzipper.sizzle.Exports   // This already extends Core
-         with teststate.ExtCats
-         with teststate.ExtCatsEffect
-         with teststate.ExtNyaya
-         with teststate.ExtScalaJsReact
-         with teststate.ExtZio
+         with teststate.CatsSupport
+         with teststate.CatsEffectSupport
+         with teststate.NyayaSupport
+         with teststate.ScalaJsReactSupport
+         with teststate.ZioSupport
     {
       // Additional config here if desired.
 

@@ -6,10 +6,10 @@ import japgolly.microlibs.testutil.TestUtil._
 import nyaya.gen.Gen
 import nyaya.test.Settings
 import teststate.Exports._
-import teststate.ExtNyaya._
+import teststate.NyayaSupport._
 import utest._
 
-object ExtNyayaTest extends TestSuite {
+object NyayaSupportTest extends TestSuite {
 
   override def tests = Tests {
 

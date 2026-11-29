@@ -4,14 +4,14 @@ import cats.{Eq => Equal2}
 import japgolly.univeq.UnivEq
 
 object Blah1
-  extends teststate.ExtCats
+  extends teststate.CatsSupport
      with teststate.Exports
 
 object Blah2
   extends teststate.Exports
-     with teststate.ExtCats
+     with teststate.CatsSupport
 
-object ExtCatsTest {
+object CatsSupportTest {
 
   case class U(i: Int)
   implicit def univEqU: UnivEq[U] = UnivEq.force

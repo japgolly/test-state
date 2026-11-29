@@ -6,7 +6,7 @@ import teststate.dsl.Dsl
 import teststate.typeclass.{ErrorHandler, ExecutionModel}
 import zio.{Clock, Exit, Task, ZIO}
 
-trait ExtZio {
+trait ZioSupport {
 
   implicit lazy val executionModelTask: ExecutionModel[Task] =
     new ExecutionModel[Task] {
@@ -69,11 +69,11 @@ trait ExtZio {
         }
     }
 
-  final implicit def toZioExtDsl(self: Dsl.type): ExtZio.ZioExtDsl =
-    new ExtZio.ZioExtDsl(self)
+  final implicit def toZioExtDsl(self: Dsl.type): ZioSupport.ZioExtDsl =
+    new ZioSupport.ZioExtDsl(self)
 }
 
-object ExtZio extends ExtZio {
+object ZioSupport extends ZioSupport {
 
   final class ZioExtDsl(private val self: Dsl.type) extends AnyVal {
     def task[R, O, S]: Dsl[Task, R, O, S, String] =

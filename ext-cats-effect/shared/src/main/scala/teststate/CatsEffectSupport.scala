@@ -7,7 +7,7 @@ import teststate.data.{Failure, Left, Or, Right}
 import teststate.dsl.Dsl
 import teststate.typeclass.{ErrorHandler, ExecutionModel}
 
-trait ExtCatsEffect {
+trait CatsEffectSupport {
 
   implicit lazy val executionModelIO: ExecutionModel[IO] =
     new ExecutionModel[IO] {
@@ -59,11 +59,11 @@ trait ExtCatsEffect {
         IO.defer(main).guarantee(IO.defer(last).void)
     }
 
-  final implicit def toCatsEffectExtDsl(self: Dsl.type): ExtCatsEffect.CatsEffectExtDsl =
-    new ExtCatsEffect.CatsEffectExtDsl(self)
+  final implicit def toCatsEffectExtDsl(self: Dsl.type): CatsEffectSupport.CatsEffectExtDsl =
+    new CatsEffectSupport.CatsEffectExtDsl(self)
 }
 
-object ExtCatsEffect extends ExtCatsEffect {
+object CatsEffectSupport extends CatsEffectSupport {
 
   final class CatsEffectExtDsl(private val self: Dsl.type) extends AnyVal {
     def io[R, O, S]: Dsl[IO, R, O, S, String] =

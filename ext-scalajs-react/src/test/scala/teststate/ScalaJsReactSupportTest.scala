@@ -6,11 +6,11 @@ import japgolly.microlibs.testutil.TestUtil._
 import japgolly.scalajs.react.AsyncCallback
 import java.time.Instant
 import scala.concurrent.ExecutionContext
-import teststate.ExtScalaJsReact._
+import teststate.ScalaJsReactSupport._
 import teststate.typeclass.{ErrorHandler, ExecutionModel}
 import utest._
 
-object ExtScalaJsReactTest extends TestSuite {
+object ScalaJsReactSupportTest extends TestSuite {
 
   private def em: ExecutionModel[AsyncCallback] =
     implicitly[ExecutionModel[AsyncCallback]]

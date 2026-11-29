@@ -6,8 +6,8 @@ import java.time.{Duration => JavaDuration, Instant}
 import teststate.data.{Failure, Or}
 import teststate.typeclass.{ErrorHandler, ExecutionModel}
 
-trait ExtScalaJsReact extends domzipper.Exports {
-  import ExtScalaJsReact._
+trait ScalaJsReactSupport extends domzipper.Exports {
+  import ScalaJsReactSupport._
 
   final implicit def toReactExtHtmlScrubObject(a: HtmlScrub.type): ReactExtHtmlScrubObject =
     new ReactExtHtmlScrubObject(a)
@@ -97,7 +97,7 @@ trait ExtScalaJsReact extends domzipper.Exports {
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-object ExtScalaJsReact extends ExtScalaJsReact {
+object ScalaJsReactSupport extends ScalaJsReactSupport {
 
   final class ReactExtHtmlScrubObject(private val self: HtmlScrub.type) extends AnyVal {
     @deprecated("Use .removeReactInternals", "2.1.2") def removeReactDataAttr: HtmlScrub = removeReactInternals
@@ -115,3 +115,9 @@ object ExtScalaJsReact extends ExtScalaJsReact {
     }
   }
 }
+
+@deprecated("Use ScalaJsReactSuport", "3.2.0")
+trait ExtScalaJsReact extends ScalaJsReactSupport
+
+@deprecated("Use ScalaJsReactSuport", "3.2.0")
+object ExtScalaJsReact extends ExtScalaJsReact
