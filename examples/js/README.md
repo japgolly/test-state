@@ -1,5 +1,6 @@
 # ScalaJsReact Example
 
+- [Notice](#notice)
 - [Concept](#concept)
 - Walkthrough
   - [Test Setup](#test-setup)
@@ -8,6 +9,16 @@
   - [Running](#running)
 - [Sample Output](#sample-output)
 
+## Notice
+
+⚠️ This tutorial was written back in the days of scalajs-react v2.
+Since then, React itself has deprecated use of `ReactTestUtils`,
+which we use here to simulate interactions like clicking buttons.
+They new recommend a new library called `@testing-library/react` which works mostly the same way.
+
+This is still worth a read, especially to learn how to use test-state,
+but please be aware that some of this code has become stale.
+If you decided to test with Selenium, the same concepts apply and most of the code is the same or similar.
 
 ## Concept
 In this example, there is a [scalajs-react](https://github.com/japgolly/scalajs-react)
