@@ -19,6 +19,9 @@ Test **stateful** stuff **statelessly**, and reasonably.
 
 # What is this?
 
+See the blog post [Testing Moving Targets](https://japgolly.github.io/blog/posts/2026/testing-moving-targets/)
+for a detailed explanation of what this library is.
+
 Firstly, a quick mention of what this *is not*:
 
 1. This is not a test *framework*.
