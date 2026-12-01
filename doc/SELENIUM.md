@@ -78,14 +78,38 @@ These instructions will help you get the most of test-state and Selenium.
 
   test-state provides support for Selenium parallelism and concurrency.
   The steps to follow are below.
-  (Also see `SeleniumExample2.scala` for an example.)
+  (See `ParallelSeleniumExample.scala` for an example.)
 
-  * Create an instance of `MultiBrowser`
-  * Either ensure you call one of the following on your `MultiBrowser` instance:
+  1. Add a `Tab[WebDriver]` to your ref. This will ensure that every test runs in its own dedicated tab.
+     <br>**Don't** add a `WebDriver` to your ref — it will be provided via the tab.
+  1. Wrap your observation in `ref.tab.use` to get access to the `WebDriver`. For example:
+      ```scala
+      case class Ref(tab: Tab[WebDriver]) {
+        def observe(): Obs = {
+          tab.use(webDriver =>                    // Ensure we're on our allocated tab
+            FastDomZipperSelenium.html(webDriver) // Create a DomZipper starting at the <html> tag
+              .ensureConsistency($ =>             // Ensure page doesn't change mid-observation
+                new Obs($)))                      // Observe the page
+        }
+      }
+      ```
+  1. Add `.withSeleniumTab(_.tab)` to the end of your `Dsl` instance creation
+  1. Create an instance of `MultiBrowser`
+  1. If you need to perform per-browser setup, use `.onNewDriverWithTempTab` on your `MultiBrowser` instance
+  1. If you need to perform per-tab setup, use `.onNewTab` on your `MultiBrowser` instance
+  1. Ensure you call one of the following on your `MultiBrowser` instance:
     * `.close()`
     * `.closeRoot()`
     * `.onShutdownClose()`
     * `.onShutdownCloseRoot()`
-  * If you need to perform per-browser setup, use `.onNewDriverWithTempTab` on your `MultiBrowser` instance
-  * If you need to perform per-tab setup, use `.onNewTab` on your `MultiBrowser` instance
-  * Add `.withSeleniumTab(_.tab)` to the end of your `Dsl` creation
+  1. Use `.withLazyRef(Ref(multiBrowser.openTabTo(url)))` when you're creating your test
+  1. Now run your tests in parallel and await all the results.
+     An example of how to do so can be seen in `ParallelSeleniumExample.scala`:
+    ```scala
+    val tests        = List[dsl.RunnableTest](...)                 // List of tests
+    val testsAsync   = tests.map(_.trans(ExecutionModel.toFuture)) // List of async tests
+    val asyncResults = Future.traverse(testsAsync)(_.run())        // Future[List[Report[String]]]
+    val results      = Await.result(asyncResults, 1 minute)        // List[Report[String]]
+    multiBrowser.close()
+    results.foreach(_.assert())
+    ```
