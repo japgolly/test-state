@@ -1,4 +1,4 @@
-package teststate.example.selenium.parallel
+package teststate.example.selenium.todo_parallel
 
 import teststate.example.selenium.TestState._
 

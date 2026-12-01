@@ -1,4 +1,4 @@
-package teststate.example.selenium.parallel
+package teststate.example.selenium.todo_parallel
 
 import monocle.macros.GenLens
 import org.openqa.selenium.WebDriver

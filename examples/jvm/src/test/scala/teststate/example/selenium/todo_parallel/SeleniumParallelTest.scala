@@ -1,4 +1,4 @@
-package teststate.example.selenium.parallel
+package teststate.example.selenium.todo_parallel
 
 import java.util.concurrent.Executors
 import scala.concurrent.duration._
@@ -6,7 +6,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.Await
 import teststate.example.selenium.TestState._
-import teststate.example.selenium.parallel.TodoTestDsl._
+import teststate.example.selenium.todo_parallel.TodoTestDsl._
 import utest._
 
 object SeleniumParallelTest extends TestSuite {
