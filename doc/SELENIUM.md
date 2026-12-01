@@ -119,3 +119,21 @@ These instructions will help you get the most of test-state and Selenium.
     multiBrowser.close()
     results.foreach(_.assert())
     ```
+
+* The following extension methods are provided to `WebElement` instances:
+
+    ```scala
+    def children(): Vector[WebElement]
+    def classes(): Set[String]
+    def clearAndSendKeys(keys: String): Unit
+    def dragAndDrop(to: WebElement)(implicit d: WebDriver): Unit
+    def dragAndDropBy(offsetX: Int, offsetY: Int)(implicit d: WebDriver): Unit
+    def getValue(): Option[String]
+    def hoverMouseOver()(implicit d: WebDriver): Unit
+    def parent()(implicit d: WebDriver): WebElement
+    def scrollTo()(implicit d: WebDriver, s: ScrollLogic): Unit
+    def scrollToAndClick()(implicit d: WebDriver, s: ScrollLogic): Unit
+    def scrollToX()(implicit d: WebDriver, s: ScrollLogic): Unit
+    def scrollToY()(implicit d: WebDriver, s: ScrollLogic): Unit
+    def setValueTo(value: String): Unit
+    ```
