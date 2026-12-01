@@ -27,6 +27,14 @@ These instructions will help you get the most of test-state and Selenium.
   To use it, create an action that calls it and integrate it early in to your test plans.
 
   ```scala
+  case class Ref(driver: WebDriver)
+
+  val action = Dsl.action("Disable CSS animations")(_.ref.driver.disableCssAnimation())
+  ```
+
+  or if you're running in parallel:
+
+  ```scala
   case class Ref(tab: Tab[WebDriver])
 
   val action = Dsl.action("Disable CSS animations")(_.ref.tab.use(_.disableCssAnimation()))
@@ -84,12 +92,11 @@ These instructions will help you get the most of test-state and Selenium.
   1. Wrap your observation in `ref.tab.use` to get access to the `WebDriver`. For example:
       ```scala
       case class Ref(tab: Tab[WebDriver]) {
-        def observe(): Obs = {
+        def observe(): Obs =
           tab.use(webDriver =>                    // Ensure we're on our allocated tab
             FastDomZipperSelenium.html(webDriver) // Create a DomZipper starting at the <html> tag
               .ensureConsistency($ =>             // Ensure page doesn't change mid-observation
                 new Obs($)))                      // Observe the page
-        }
       }
       ```
   1. Add `.withSeleniumTab(_.tab)` to the end of your `Dsl` instance creation
