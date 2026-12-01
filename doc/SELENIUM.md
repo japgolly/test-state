@@ -38,6 +38,19 @@ These instructions will help you get the most of test-state and Selenium.
   This is useful to ensure that both the page doesn't change mid-observation,
   and the page hasn't changed by the time the next action is scheduled.
 
+  There are two ways of doing this.
+  The first way: call `ensureConsistency` around your observation in your observer:
+
+  ```scala
+  val observer = dsl.observer { driver =>
+    val $ = FastDomZipperSelenium.html(driver)
+    $.ensureConsistency(new Obs(_))
+  }
+  ```
+
+  The second way: call `startConsistencyCheck` from within your observation class,
+  and then check consistency at the end.
+
   ```scala
   class Obs($: FastDomZipperSelenium) {
     // Before making any observations...
