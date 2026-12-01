@@ -47,4 +47,51 @@ object TodoTestDsl {
 
   val toggleShowCompleted: dsl.Actions =
     dsl.action("Toggle ShowCompleted")(_.obs.showCompleteInput.dom().click())
+
+  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  /**
+   * Here be all the invariants.
+   *
+   * They be validated before and after each action executes, arr.
+   */
+  val invariants: dsl.Invariants = {
+
+    // Invariant #1
+    val totalEqualsCompletePlusPending =
+      dsl.focus("Total and (complete + pending) in summary")
+        .compare(_.obs.summaryTotal, i => i.obs.summaryComplete + i.obs.summaryPending)
+        .assert.equal
+
+    // Invariant #2
+    val itemCountEqualsTotal   = itemCount.assert.equalBy(_.obs.summaryTotal)
+    val itemCountEqualsPending = itemCount.assert.equalBy(_.obs.summaryPending)
+    val expectedVisibleItems =
+      dsl.chooseInvariant("Expected visible items")(_.obs.showingComplete match {
+        case true  => itemCountEqualsTotal
+        case false => itemCountEqualsPending
+      })
+
+    // Invariant #3
+    val numberOfCompleteButtonsEqualsPending =
+      dsl.focus("Number of 'Complete' buttons")
+        .compare(_.obs.completeItemButtonCount, _.obs.summaryPending)
+        .assert.equal
+
+    // Invariant #4
+    val addButtonTextIsBlank =
+      dsl.test("'Add' button disabled = new-item text is blank.")(i =>
+        i.obs.newItemText.trim.isEmpty == i.obs.newItemButtonDisabled)
+
+    // Invariants #5 and #6: Ensure observation always matches expected state
+    val expectedStateIsCorrect =
+      dsl.focus("Total items"    ).obsAndState(_.summaryTotal   , _.total    ).assert.equal &
+      dsl.focus("Completed items").obsAndState(_.summaryComplete, _.completed).assert.equal
+
+    totalEqualsCompletePlusPending &
+      expectedVisibleItems &
+      numberOfCompleteButtonsEqualsPending &
+      addButtonTextIsBlank &
+      expectedStateIsCorrect
+  }
 }
