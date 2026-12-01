@@ -11,6 +11,7 @@ Test **stateful** stuff **statelessly**, and reasonably.
   - [Types](doc/TYPES.md)
   - [DSL](doc/DSL.md)
   - [Composability](doc/COMPOSE.md)
+  - [DOM Zippers](doc/DOM_ZIPPERS.md)
 - [Modules](#modules)
 - [Examples](#examples)
 - [Changelogs](doc/changelog)
@@ -91,13 +92,14 @@ When retries are enabled, then test execution is
   - [Types](doc/TYPES.md)
   - [DSL](doc/DSL.md)
   - [Composability](doc/COMPOSE.md)
+  - [DOM Zippers](doc/DOM_ZIPPERS.md)
 
 # Modules
 
 | Module                | Description | JVM | JS |
 |-----------------------|-------------|-----|-----|
 | `core`                | The core module. | JVM | JS |
-| `dom-zipper`          | Standalone utility for observing web DOM with precision with conciseness.<br>This is the base API; concrete implementations below. | JVM | JS |
+| `dom-zipper`          | Standalone utility for observing web DOM with precision with conciseness.<br>This is the base API; concrete implementations below.<br>See [doc/DOM_ZIPPERS.md](doc/DOM_ZIPPERS.md). | JVM | JS |
 | `dom-zipper-jsoup`    | DOM zipper built on [Jsoup](https://jsoup.org). | JVM | |
 | `dom-zipper-selenium` | DOM zipper built on [Selenium](https://www.selenium.dev/).<br>Also comes with a fast version with uses Jsoup for nearly all operations which is 5-50x faster.<br>See [doc/SELENIUM.md](doc/SELENIUM.md). | JVM | |
 | `dom-zipper-sizzle`   | DOM zipper built on [Sizzle](https://sizzlejs.com/). | | JS |
