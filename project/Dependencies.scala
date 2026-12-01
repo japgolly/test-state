@@ -54,7 +54,6 @@ object Dependencies {
     val seleniumApi          = Def.setting("org.seleniumhq.selenium"             % "selenium-api"            % Ver.selenium)
     val seleniumChrome       = Def.setting("org.seleniumhq.selenium"             % "selenium-chrome-driver"  % Ver.selenium)
     val seleniumFirefox      = Def.setting("org.seleniumhq.selenium"             % "selenium-firefox-driver" % Ver.selenium)
-    val seleniumRemoteDriver = Def.setting("org.seleniumhq.selenium"             % "selenium-remote-driver"  % Ver.selenium)
     val sizzle               = Def.setting("org.webjars.bower"                   % "sizzle"                  % Ver.sizzle / "sizzle.min.js" commonJSName "Sizzle")
     val sttpClientCats       = Def.setting("com.softwaremill.sttp.client4"      %% "cats"                    % Ver.sttpClient)
     val sttpClientCirce      = Def.setting("com.softwaremill.sttp.client4"      %% "circe"                   % Ver.sttpClient)
