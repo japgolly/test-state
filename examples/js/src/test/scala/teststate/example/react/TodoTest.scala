@@ -77,12 +77,25 @@ object TodoTest extends TestSuite {
 
     val plan = Plan.action(
       addItem("hello")
+
       >> addItem("hello2")
-      >> addItem(" blah 3 ")    +> visibleItemNames.assert.contains("blah 3")
-      >> completeItem("hello2") +> visibleItemNames.size.assert.decrement
-      >> toggleShowCompleted    +> visibleItemNames.size.assert.increment
-      >> toggleShowCompleted    +> visibleItemNames.assert("hello", "blah 3")
-      >> completeItem("blah 3") +> visibleItemNames.assert("hello")
+
+      >> addItem(" blah 3 ")
+      +> visibleItemNames.assert.contains("blah 3")
+
+      >> completeItem("hello2")
+      +> visibleItemNames.size.assert.decrement
+
+      >> toggleShowCompleted
+      +> showingComplete.assert.change
+      +> visibleItemNames.size.assert.increment
+
+      >> toggleShowCompleted
+      +> showingComplete.assert.change
+      +> visibleItemNames.assert("hello", "blah 3")
+
+      >> completeItem("blah 3")
+      +> visibleItemNames.assert("hello")
     )
 
     runTest(plan).assert()

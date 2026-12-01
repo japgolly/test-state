@@ -46,6 +46,5 @@ object TodoTestDsl {
     .updateState(State.completed.modify(_ + 1))
 
   val toggleShowCompleted: dsl.Actions =
-    dsl.action("Toggle ShowCompleted")(Simulate change _.obs.showCompleteInput) +>
-      showingComplete.assert.change
+    dsl.action("Toggle ShowCompleted")(Simulate change _.obs.showCompleteInput)
 }
