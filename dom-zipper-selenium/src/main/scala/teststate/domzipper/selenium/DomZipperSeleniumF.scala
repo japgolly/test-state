@@ -94,10 +94,10 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
     }
 
   override protected[domzipper] def _outerHTML: String =
-    getAttribute("outerHTML").getOrElse("null")
+    Option(dom().getDomProperty("outerHTML")).getOrElse("null")
 
   override protected[domzipper] def _innerHTML: String =
-    getAttribute("innerHTML").getOrElse("null")
+    Option(dom().getDomProperty("innerHTML")).getOrElse("null")
 
   override protected def rawChildren: CssSelResult[Dom] =
     dom().children().map(() => _)
@@ -143,5 +143,5 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
     dom().classes()
 
   override def value: F[String] =
-    getAttribute("value") orFail enrichErr(s".value failed on <${dom().getTagName}>.")
+    Option(dom().getDomProperty("value")) orFail enrichErr(s".value failed on <${dom().getTagName}>.")
 }

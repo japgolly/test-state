@@ -72,7 +72,7 @@ object Internals {
 
   class WebElementExt(private val self: WebElement) extends AnyVal {
     def classes(): Set[String] = {
-      val clsStr = Option(self.getAttribute("class")).fold("")(_.trim)
+      val clsStr = Option(self.getDomAttribute("class")).fold("")(_.trim)
       if (clsStr.isEmpty)
         Set.empty
       else
@@ -83,10 +83,10 @@ object Internals {
       self.findElements(childrenXpath).asScala.toVector
 
     def getValue(): Option[String] =
-      Option(self.getAttribute("value"))
+      Option(self.getDomProperty("value"))
 
     def setValueTo(value: String): Unit =
-      if (value != self.getAttribute("value"))
+      if (value != self.getDomProperty("value"))
         clearAndSendKeys(value)
 
     def clearAndSendKeys(keys: String): Unit = {
