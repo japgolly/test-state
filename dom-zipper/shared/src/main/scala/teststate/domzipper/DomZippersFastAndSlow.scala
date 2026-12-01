@@ -118,6 +118,12 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
         case false => fast.checked
       }
 
+  override def disabled =
+    if (fast.isCapable(DomZipper.Capability.Disabled))
+      fast.disabled
+    else
+      F.flatMap(slow())(_.disabled)
+
   override def selectedOption =
     tagName.toUpperCase match {
       case "SELECT" =>

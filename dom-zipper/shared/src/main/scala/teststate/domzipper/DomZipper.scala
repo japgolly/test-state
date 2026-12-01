@@ -146,6 +146,13 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
 
   def classes: Set[String]
 
+  /** @since 3.3.0 */
+  def disabled: F[Boolean]
+
+  /** @since 3.3.0 */
+  final def enabled: F[Boolean] =
+    F.map(disabled)(!_)
+
   def value: F[String]
 
   final def needAttribute(name: String): F[String] =
@@ -456,6 +463,9 @@ object DomZipper {
     /** The capability to check whether the element is checked (for checkboxes and radio buttons). */
     case object Checked extends Capability
 
+    /** The capability to check whether the element is disabled. */
+    case object Disabled extends Capability
+
     /** The capability to check whether a select's option is selected. */
     case object Selected extends Capability
 
@@ -463,6 +473,6 @@ object DomZipper {
     case object Value extends Capability
 
     val all: List[Capability] =
-      Checked :: Selected :: Value :: Nil
+      Checked :: Disabled :: Selected :: Value :: Nil
   }
 }

@@ -41,7 +41,7 @@ object SeleniumExample extends TestSuite {
       .withObserver(observer)
       .withoutState
       .withRef(driver)
-      .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(200 millis, 60 seconds))
+      .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
       .run()
     driver.quit()
     report.assert()

@@ -36,6 +36,7 @@ object Dsl {
     final type TestWithInitialState = teststate.run.TestWithInitialState[F, R, O, S, E]
     final type Plan                 = teststate.run.Plan[F, R, O, S, E]
     final type Test                 = teststate.run.Test[F, R, O, S, E]
+    final type RunnableTest         = teststate.run.RunnableTest[F, R, O, S, E]
     final type Observer             = teststate.run.Observer[F, R, O, E]
   }
 

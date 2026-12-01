@@ -13,49 +13,8 @@ These instructions will help you get the most of test-state and Selenium.
     .test(observer)
     .stateless
     .withRef(driver)
-    .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(200 millis, 60 seconds)) // **** HERE ****
+    .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 20 seconds)) // **** HERE ****
     .run()
-  ```
-
-* Don't expose `WebDriver` or `WebElement` instances from your observation.
-  It's a general bad-practice and opens up the door to potential bugs like code
-  outside of your observation looking up dynamic properties via the dom
-  (which violates a rule that observations are complete and immutable snapshots).
-  It also makes it quite hard to write actions that need a `WebDriver` instance because
-  the action function then needs to manually write `ref.tab.use(webDriver => ..._)`
-  all over the place which is needless boilerplate.
-
-  So in order to avoid both bugs and boilerplate, don't expose `WebDriver`/`WebElement`s;
-  instead provide methods for your actions to call.
-
-  For example, instead of
-
-  ```scala
-  // DON'T DO THIS
-
-  class Obs($: FastDomZipperSelenium) {
-    val okButton: WebElement =
-      $("button", 1 of 2).dom()
-  }
-
-  object Dsl {
-    val clickOk = dsl.action("Click OK")(_.obs.okButton.click())
-  }
-  ```
-
-  do this:
-
-  ```scala
-  // THIS IS GOOD
-
-  class Obs($: FastDomZipperSelenium) {
-    val clickOk: () => Unit =
-      $("button", 1 of 2).prepare(_.dom().click())
-  }
-
-  object Dsl {
-    val clickOk = dsl.action("Click OK")(_.obs.clickOk())
-  }
   ```
 
 * Use `FastDomZipperSelenium` instead of `DomZipperSelenium` for speed-ups in the range of 5-50x.
@@ -79,6 +38,19 @@ These instructions will help you get the most of test-state and Selenium.
   This is useful to ensure that both the page doesn't change mid-observation,
   and the page hasn't changed by the time the next action is scheduled.
 
+  There are two ways of doing this.
+  The first way: call `ensureConsistency` around your observation in your observer:
+
+  ```scala
+  val observer = dsl.observer { driver =>
+    val $ = FastDomZipperSelenium.html(driver)
+    $.ensureConsistency(new Obs(_))
+  }
+  ```
+
+  The second way: call `startConsistencyCheck` from within your observation class,
+  and then check consistency at the end.
+
   ```scala
   class Obs($: FastDomZipperSelenium) {
     // Before making any observations...
@@ -92,7 +64,6 @@ These instructions will help you get the most of test-state and Selenium.
 
   val dsl = Dsl[Ref, Obs, Unit]
     .withPreActionAssertion(_.obs.checkConsistency()) // Ensure the page hasn't changed by action time
-    .withSeleniumTab(_.tab) // Ensure this comes last
   ```
 
 * Order your largest tests first.
@@ -106,14 +77,38 @@ These instructions will help you get the most of test-state and Selenium.
 
   test-state provides support for Selenium parallelism and concurrency.
   The steps to follow are below.
-  (Also see `SeleniumExample2.scala` for an example.)
+  (See `ParallelSeleniumExample.scala` for an example.)
 
-  * Create an instance of `MultiBrowser`
-  * Either ensure you call one of the following on your `MultiBrowser` instance:
-    * `.close()`
-    * `.closeRoot()`
-    * `.onShutdownClose()`
-    * `.onShutdownCloseRoot()`
-  * If you need to perform per-browser setup, use `.onNewDriverWithTempTab` on your `MultiBrowser` instance
-  * If you need to perform per-tab setup, use `.onNewTab` on your `MultiBrowser` instance
-  * Add `.withSeleniumTab(_.tab)` to the end of your `Dsl` creation
+  1. Add a `Tab[WebDriver]` to your ref. This will ensure that every test runs in its own dedicated tab.
+     <br>**Don't** add a `WebDriver` to your ref — it will be provided via the tab.
+  1. Wrap your observation in `ref.tab.use` to get access to the `WebDriver`. For example:
+      ```scala
+      case class Ref(tab: Tab[WebDriver]) {
+        def observe(): Obs = {
+          tab.use(webDriver =>                    // Ensure we're on our allocated tab
+            FastDomZipperSelenium.html(webDriver) // Create a DomZipper starting at the <html> tag
+              .ensureConsistency($ =>             // Ensure page doesn't change mid-observation
+                new Obs($)))                      // Observe the page
+        }
+      }
+      ```
+  1. Add `.withSeleniumTab(_.tab)` to the end of your `Dsl` instance creation
+  1. Create an instance of `MultiBrowser`
+  1. If you need to perform per-browser setup, use `.onNewDriverWithTempTab` on your `MultiBrowser` instance
+  1. If you need to perform per-tab setup, use `.onNewTab` on your `MultiBrowser` instance
+  1. Ensure you call one of the following on your `MultiBrowser` instance:
+      * `.close()`
+      * `.closeRoot()`
+      * `.onShutdownClose()`
+      * `.onShutdownCloseRoot()`
+  1. Use `.withLazyRef(Ref(multiBrowser.openTabTo(url)))` when you're creating your test
+  1. Now run your tests in parallel and await all the results.
+     An example of how to do so can be seen in `ParallelSeleniumExample.scala`:
+    ```scala
+    val tests        = List[dsl.RunnableTest](...)                 // List of tests
+    val testsAsync   = tests.map(_.trans(ExecutionModel.toFuture)) // List of async tests
+    val asyncResults = Future.traverse(testsAsync)(_.run())        // Future[List[Report[String]]]
+    val results      = Await.result(asyncResults, 1 minute)        // List[Report[String]]
+    multiBrowser.close()
+    results.foreach(_.assert())
+    ```

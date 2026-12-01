@@ -68,6 +68,7 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
 
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
+       | DomZipper.Capability.Disabled
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
        => false
@@ -110,6 +111,9 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
 
   override def checked: F[Boolean] =
     F pass dom.isSelected
+
+  override def disabled: F[Boolean] =
+    F pass dom.attr("disabled").nonEmpty
 
   override def classes: Set[String] =
     dom.classNames

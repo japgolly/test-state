@@ -71,6 +71,7 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
 
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
+       | DomZipper.Capability.Disabled
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
        => true
@@ -134,6 +135,9 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
 
   override def checked: F[Boolean] =
     F pass dom().isSelected()
+
+  override def disabled: F[Boolean] =
+    F pass !dom().isEnabled()
 
   override def classes: Set[String] =
     dom().classes()

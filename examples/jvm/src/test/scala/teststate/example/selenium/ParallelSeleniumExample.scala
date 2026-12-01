@@ -9,7 +9,7 @@ import teststate.example.selenium.TestState._
 import teststate.selenium.{GrowthStrategy, Tab}
 import utest._
 
-object SeleniumExample2 extends TestSuite {
+object ParallelSeleniumExample extends TestSuite {
 
   case class Ref(name: String, tab: Tab[WebDriver]) {
     def observe(): Obs = {
@@ -80,7 +80,7 @@ object SeleniumExample2 extends TestSuite {
     val asyncResults = Future.traverse(testsAsync)(_.run())
     val results      = Await.result(asyncResults, 1 minute)
     mb.close()
-    results.foreach(_.assert(true))
+    results.foreach(_.assert(useFailSettingsOnPass = true))
   }
 
   override def tests =  Tests {
