@@ -40,11 +40,7 @@ object TodoTest extends TestSuite {
       dsl.test("'Add' button disabled = new-item text is blank.")(i =>
         i.obs.newItemText.trim.isEmpty == i.obs.newItemButtonDisabled)
 
-    // Ensure observation always matches expected state
-    //
-    // (The only reason this doesn't start with "invars &= " like the invariants above, is simply to demonstrate that
-    // invariants are just normal immutable Scala values. You can compose with & whenever and however you like).
-    //
+    // Invariants #5 and #6: Ensure observation always matches expected state
     val expectedStateIsCorrect =
       dsl.focus("Total items"    ).obsAndState(_.summaryTotal   , _.total    ).assert.equal &
       dsl.focus("Completed items").obsAndState(_.summaryComplete, _.completed).assert.equal
@@ -63,12 +59,12 @@ object TodoTest extends TestSuite {
 
       def observe() = new TodoObs(c.domZipper)
 
-      val test = plan
+      plan
         .addInvariants(invariants)
         .withInitialState(State(0, 0))
-        .withObserver(dsl.observer watch observe())
-
-      test.withoutRef.run()
+        .withObserver(dsl.observer.watch(observe()))
+        .withoutRef
+        .run()
     }
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
