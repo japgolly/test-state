@@ -1,10 +1,5 @@
 # Selenium 4 Upgrade Follow-ups
 
-1. **Use Selenium 4's native tab API in `TabSupport`** (`ext-selenium/src/main/scala/teststate/selenium/TabSupport.scala`)
-   - Replace the Selenium 3 JS workarounds (`window.open()` / `window.close()` and window-handle diffing) with W3C-standard `driver.switchTo().newWindow(WindowType.TAB)` and `driver.close()`.
-   - Provide a single generic `TabSupport[WebDriver]` so `MultiBrowser` and `MultiTab` work out of the box with any `WebDriver` (`RemoteWebDriver`, `EdgeDriver`, `SafariDriver`, abstract `WebDriver`, etc.).
-   - Update the outdated Scaladoc comment (`"Selenium lacks this functionality directly."`).
-
 2. **Move browser driver dependencies on `extSelenium` to `% Test`** (`project/Build.scala`, lines 239–248)
    - Once `TabSupport` works generically for `WebDriver` instead of concrete `ChromeDriver` / `FirefoxDriver` types, change `Dep.seleniumChrome` and `Dep.seleniumFirefox` in `extSelenium` to `% Test` so downstream users don't transitively pull both Chrome and Firefox drivers + CDP artifacts.
 
