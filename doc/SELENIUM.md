@@ -13,49 +13,8 @@ These instructions will help you get the most of test-state and Selenium.
     .test(observer)
     .stateless
     .withRef(driver)
-    .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(200 millis, 60 seconds)) // **** HERE ****
+    .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 20 seconds)) // **** HERE ****
     .run()
-  ```
-
-* Don't expose `WebDriver` or `WebElement` instances from your observation.
-  It's a general bad-practice and opens up the door to potential bugs like code
-  outside of your observation looking up dynamic properties via the dom
-  (which violates a rule that observations are complete and immutable snapshots).
-  It also makes it quite hard to write actions that need a `WebDriver` instance because
-  the action function then needs to manually write `ref.tab.use(webDriver => ..._)`
-  all over the place which is needless boilerplate.
-
-  So in order to avoid both bugs and boilerplate, don't expose `WebDriver`/`WebElement`s;
-  instead provide methods for your actions to call.
-
-  For example, instead of
-
-  ```scala
-  // DON'T DO THIS
-
-  class Obs($: FastDomZipperSelenium) {
-    val okButton: WebElement =
-      $("button", 1 of 2).dom()
-  }
-
-  object Dsl {
-    val clickOk = dsl.action("Click OK")(_.obs.okButton.click())
-  }
-  ```
-
-  do this:
-
-  ```scala
-  // THIS IS GOOD
-
-  class Obs($: FastDomZipperSelenium) {
-    val clickOk: () => Unit =
-      $("button", 1 of 2).prepare(_.dom().click())
-  }
-
-  object Dsl {
-    val clickOk = dsl.action("Click OK")(_.obs.clickOk())
-  }
   ```
 
 * Use `FastDomZipperSelenium` instead of `DomZipperSelenium` for speed-ups in the range of 5-50x.
