@@ -289,10 +289,13 @@ object TestState {
           Dep.tapirCore.value,
           Dep.tapirHttp4sServer.value,
           Dep.tapirJsonCirce.value,
+          Dep.monocleCore.value % Test,
+          Dep.monocleMacro.value % Test,
           Dep.sttpClientCats.value % Test,
           Dep.sttpClientCirce.value % Test,
           Dep.tapirSttpClient.value % Test
         ),
+        addMacroParadisePlugin // For Monocle macros
       )
     ).jsConfigure(_
       .enablePlugins(ScalaJSPlugin)
