@@ -48,7 +48,7 @@ The `F[_]` in the result is for error-handling.
 By default, `F = Id`, meaning a `DomZipper` is returned and errors are thrown as exceptions.
 To change the error result type call `.failToOption`, or `.failToEither`.
 
-The name arguments are an optional name to show in failure messages.
+The `name` arguments are an optional name to show in failure messages.
 
 Examples:
 
@@ -204,14 +204,11 @@ DomZipperJs(dom: Element)
 DomZipperJs(name: String, dom: Element)
 DomZipperJs.body
 DomZipperJs.root
-
-// With ext-scalajs-react:
-mounted.domZipper
 ```
 
 ### Selenium
 
-Here `Dom` is `() => WebElement` (a thunk, so call `$.dom().click()`).
+Here `Dom` is `() => WebElement` (a thunk, so call `zipper.dom().click()`).
 
 There are two types of DOM zippers for Selenium.
 
@@ -221,7 +218,7 @@ Firstly there is the standard one: `DomZipperSelenium`. Create it via:
 DomZipperSelenium(name: String, webElement: WebElement, driver: WebDriver)
 DomZipperSelenium(name: String, webElement: WebElement) // uses implicit WebDriver
 DomZipperSelenium(webElement: WebElement, driver: WebDriver)
-DomZipperSelenium(webElement: WebElement)               // uses implicit WebDriver
+DomZipperSelenium(webElement: WebElement) // uses implicit WebDriver
 DomZipperSelenium.body(driver: WebDriver)
 DomZipperSelenium.html(driver: WebDriver)
 DomZipperSelenium.tag(tag: String, driver: WebDriver)
