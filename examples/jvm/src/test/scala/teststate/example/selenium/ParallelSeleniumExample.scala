@@ -76,7 +76,6 @@ object ParallelSeleniumExample extends TestSuite {
     val url          = "http://www.google.com"
     val searchTerms  = List("one", "two", "three", "four", "five", "six", "seven")
     val tests        = searchTerms.map(t => simpleTest(t, 1000000).withLazyRef(Ref(t, mb.openTabTo(url))))
-
     val testsAsync   = tests.map(t => t.trans(ExecutionModel.toFuture))
     val asyncResults = Future.traverse(testsAsync)(_.run())
     val results      = Await.result(asyncResults, 1 minute)

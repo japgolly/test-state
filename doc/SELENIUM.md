@@ -64,7 +64,6 @@ These instructions will help you get the most of test-state and Selenium.
 
   val dsl = Dsl[Ref, Obs, Unit]
     .withPreActionAssertion(_.obs.checkConsistency()) // Ensure the page hasn't changed by action time
-    .withSeleniumTab(_.tab) // Ensure this comes last
   ```
 
 * Order your largest tests first.
@@ -98,10 +97,10 @@ These instructions will help you get the most of test-state and Selenium.
   1. If you need to perform per-browser setup, use `.onNewDriverWithTempTab` on your `MultiBrowser` instance
   1. If you need to perform per-tab setup, use `.onNewTab` on your `MultiBrowser` instance
   1. Ensure you call one of the following on your `MultiBrowser` instance:
-    * `.close()`
-    * `.closeRoot()`
-    * `.onShutdownClose()`
-    * `.onShutdownCloseRoot()`
+      * `.close()`
+      * `.closeRoot()`
+      * `.onShutdownClose()`
+      * `.onShutdownCloseRoot()`
   1. Use `.withLazyRef(Ref(multiBrowser.openTabTo(url)))` when you're creating your test
   1. Now run your tests in parallel and await all the results.
      An example of how to do so can be seen in `ParallelSeleniumExample.scala`:
