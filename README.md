@@ -12,6 +12,7 @@ Test **stateful** stuff **statelessly**, and reasonably.
   - [DSL](doc/DSL.md)
   - [Composability](doc/COMPOSE.md)
   - [DOM Zippers](doc/DOM_ZIPPERS.md)
+  - [Selenium](doc/SELENIUM.md)
 - [Modules](#modules)
 - [Examples](#examples)
 - [Changelogs](doc/changelog)
@@ -93,6 +94,7 @@ When retries are enabled, then test execution is
   - [DSL](doc/DSL.md)
   - [Composability](doc/COMPOSE.md)
   - [DOM Zippers](doc/DOM_ZIPPERS.md)
+  - [Selenium](doc/SELENIUM.md)
 
 # Modules
 
