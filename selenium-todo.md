@@ -1,8 +1,5 @@
 # Selenium 4 Upgrade Follow-ups
 
-2. **Move browser driver dependencies on `extSelenium` to `% Test`** (`project/Build.scala`, lines 239–248)
-   - Once `TabSupport` works generically for `WebDriver` instead of concrete `ChromeDriver` / `FirefoxDriver` types, change `Dep.seleniumChrome` and `Dep.seleniumFirefox` in `extSelenium` to `% Test` so downstream users don't transitively pull both Chrome and Firefox drivers + CDP artifacts.
-
 3. **Drop unused `selenium-remote-driver` from `utilSelenium`** (`project/Build.scala`, lines 266–275)
    - `util-selenium/src/main/scala/teststate/selenium/util/SeleniumExt.scala` only uses `org.openqa.selenium._` and `org.openqa.selenium.interactions.Actions`, both of which are in `selenium-api`.
    - Removing `Dep.seleniumRemoteDriver` trims heavy Selenium 4 transitive dependencies (`selenium-http`, `selenium-manager`, `selenium-json`, OpenTelemetry, etc.) for `util-selenium` and `dom-zipper-selenium` consumers.

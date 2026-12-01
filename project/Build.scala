@@ -168,7 +168,7 @@ object TestState {
     .settings(
       moduleName := "dom-zipper-selenium",
       libraryDependencies ++= Seq(
-        Dep.seleniumChrome .value % Test,
+        Dep.seleniumChrome.value % Test,
         Dep.seleniumFirefox.value % Test,
       ),
       Test / javaOptions += ("-Dsbt.baseDirectory=" + baseDirectory.value.getAbsolutePath))
@@ -243,8 +243,8 @@ object TestState {
     .settings(
       moduleName := "ext-selenium",
       libraryDependencies ++= Seq(
-        Dep.seleniumChrome.value,
-        Dep.seleniumFirefox.value,
+        Dep.seleniumChrome.value % Test,
+        Dep.seleniumFirefox.value % Test,
     ))
 
   lazy val extZioJVM = extZio.jvm
@@ -291,9 +291,10 @@ object TestState {
           Dep.tapirJsonCirce.value,
           Dep.monocleCore.value % Test,
           Dep.monocleMacro.value % Test,
+          Dep.seleniumChrome.value % Test,
           Dep.sttpClientCats.value % Test,
           Dep.sttpClientCirce.value % Test,
-          Dep.tapirSttpClient.value % Test
+          Dep.tapirSttpClient.value % Test,
         ),
         addMacroParadisePlugin // For Monocle macros
       )
