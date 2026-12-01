@@ -13,29 +13,32 @@ object TodoTest extends TestSuite {
    * They be validated before and after each action executes, arr.
    */
   val invariants: dsl.Invariants = {
-    var invars = dsl.emptyInvariant
 
     // Invariant #1
-    invars &= dsl.focus("Total and (complete + pending) in summary")
-      .compare(_.obs.summaryTotal, i => i.obs.summaryComplete + i.obs.summaryPending)
-      .assert.equal
+    val totalEqualsCompletePlusPending =
+      dsl.focus("Total and (complete + pending) in summary")
+        .compare(_.obs.summaryTotal, i => i.obs.summaryComplete + i.obs.summaryPending)
+        .assert.equal
 
     // Invariant #2
     val itemCountEqualsTotal   = itemCount.assert.equalBy(_.obs.summaryTotal)
     val itemCountEqualsPending = itemCount.assert.equalBy(_.obs.summaryPending)
-    invars &= dsl.chooseInvariant("Expected visible items")(_.obs.showingComplete match {
-      case true  => itemCountEqualsTotal
-      case false => itemCountEqualsPending
-    })
+    val expectedVisibleItems =
+      dsl.chooseInvariant("Expected visible items")(_.obs.showingComplete match {
+        case true  => itemCountEqualsTotal
+        case false => itemCountEqualsPending
+      })
 
     // Invariant #3
-    invars &= dsl.focus("Number of 'Complete' buttons")
-      .compare(_.obs.completeItemButtonCount, _.obs.summaryPending)
-      .assert.equal
+    val numberOfCompleteButtonsEqualsPending =
+      dsl.focus("Number of 'Complete' buttons")
+        .compare(_.obs.completeItemButtonCount, _.obs.summaryPending)
+        .assert.equal
 
     // Invariant #4
-    invars &= dsl.test("'Add' button disabled = new-item text is blank.")(i =>
-      i.obs.newItemText.trim.isEmpty == i.obs.newItemButtonDisabled)
+    val addButtonTextIsBlank =
+      dsl.test("'Add' button disabled = new-item text is blank.")(i =>
+        i.obs.newItemText.trim.isEmpty == i.obs.newItemButtonDisabled)
 
     // Ensure observation always matches expected state
     //
@@ -46,7 +49,11 @@ object TodoTest extends TestSuite {
       dsl.focus("Total items"    ).obsAndState(_.summaryTotal   , _.total    ).assert.equal &
       dsl.focus("Completed items").obsAndState(_.summaryComplete, _.completed).assert.equal
 
-    invars & expectedStateIsCorrect
+    totalEqualsCompletePlusPending &
+      expectedVisibleItems &
+      numberOfCompleteButtonsEqualsPending &
+      addButtonTextIsBlank &
+      expectedStateIsCorrect
   }
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

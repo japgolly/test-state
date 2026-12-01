@@ -13,15 +13,15 @@ import teststate.example.react.TestState._
 final class TodoObs($: DomZipperJs) {
 
   val showCompleteInput =
-    $("label:contains('Show') input").domAs[html.Input]
+    $("label:contains('Show') input").domAsInput
 
   val showingComplete: Boolean =
     showCompleteInput.checked
 
   private val newForm = $("*[data-new-form]")
 
-  val newItemInput  = newForm("input" ).domAs[html.Input ]
-  val newItemButton = newForm("button").domAs[html.Button]
+  val newItemInput  = newForm("input" ).domAsInput
+  val newItemButton = newForm("button").domAsButton
 
   val newItemText: String =
     newItemInput.value
@@ -34,7 +34,7 @@ final class TodoObs($: DomZipperJs) {
 
   val itemCompleteButtons: Map[String, Option[html.Button]] =
     items.map(z =>
-      z("pre").innerText -> z.collect01("button").domsAs[html.Button]
+      z("pre").innerText -> z.collect01("button").domsAsButton
     ).toMap
 
   val visibleItemCount: Int =
