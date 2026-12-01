@@ -123,6 +123,9 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   override def checked: F[Boolean] =
     dynamicMethod[Boolean](_.checked) orFail enrichErr(s".checked failed on $dom.")
 
+  override def disabled: F[Boolean] =
+    dynamicMethod[Boolean](_.disabled) orFail enrichErr(s".disabled failed on $dom.")
+
   override def classes: Set[String] = {
     val c = dom.classList
     (0 until c.length).iterator.map(c.apply).toSet
