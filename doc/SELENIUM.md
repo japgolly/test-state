@@ -1,8 +1,12 @@
 # Test Automation using Selenium
 
+- [Tips](#tips)
+- [Running tests in parallel](#running-tests-in-parallel)
+- [Extension methods](#extension-methods)
 
-These instructions will help you get the most of test-state and Selenium.
+## Tips
 
+These tips will help you get the most of test-state and Selenium.
 
 * Never use `Thread.sleep`. Instead use a retry policy and just write your observations and actions
   as if `Thread.sleep` were already in all of the right places.
@@ -81,59 +85,71 @@ These instructions will help you get the most of test-state and Selenium.
 
   It's quite easy to programmatically approximate test size: simply call `.nameTree.deepSize` on your plan.
 
-* To run multiple tests in parallel...
+## Running tests in parallel
 
-  test-state provides support for Selenium parallelism and concurrency.
-  The steps to follow are below.
-  (See [`SeleniumParallelTest.scala`](../examples/jvm/src/test/scala/teststate/example/selenium/todo_parallel/SeleniumParallelTest.scala) for an example.)
+test-state provides support for Selenium parallelism and concurrency.
+The steps to follow are below.
+(See [`SeleniumParallelTest.scala`](../examples/jvm/src/test/scala/teststate/example/selenium/todo_parallel/SeleniumParallelTest.scala) for an example.)
 
-  1. Add a `Tab[WebDriver]` to your ref. This will ensure that every test runs in its own dedicated tab.
-     <br>**Don't** add a `WebDriver` to your ref — it will be provided via the tab.
-  1. Wrap your observation in `ref.tab.use` to get access to the `WebDriver`. For example:
-      ```scala
-      case class Ref(tab: Tab[WebDriver]) {
-        def observe(): Obs =
-          tab.use(webDriver =>                    // Ensure we're on our allocated tab
-            FastDomZipperSelenium.html(webDriver) // Create a DomZipper starting at the <html> tag
-              .ensureConsistency($ =>             // Ensure page doesn't change mid-observation
-                new Obs($)))                      // Observe the page
-      }
-      ```
-  1. Add `.withSeleniumTab(_.tab)` to the end of your `Dsl` instance creation
-  1. Create an instance of `MultiBrowser`
-  1. If you need to perform per-browser setup, use `.onNewDriverWithTempTab` on your `MultiBrowser` instance
-  1. If you need to perform per-tab setup, use `.onNewTab` on your `MultiBrowser` instance
-  1. Ensure you call one of the following on your `MultiBrowser` instance:
-      * `.close()`
-      * `.closeRoot()`
-      * `.onShutdownClose()`
-      * `.onShutdownCloseRoot()`
-  1. Use `.withLazyRef(Ref(multiBrowser.openTabTo(url)))` when you're creating your test
-  1. Now run your tests in parallel and await all the results.
-     An example of how to do so can be seen in [`SeleniumParallelTest.scala`](../examples/jvm/src/test/scala/teststate/example/selenium/todo_parallel/SeleniumParallelTest.scala):
+1. Add a `Tab[WebDriver]` to your ref. This will ensure that every test runs in its own dedicated tab.
+   <br>**Don't** add a `WebDriver` to your ref — it will be provided via the tab.
+1. Wrap your observation in `ref.tab.use` to get access to the `WebDriver`. For example:
     ```scala
-    val tests        = List[dsl.RunnableTest](...)                 // List of tests
-    val testsAsync   = tests.map(_.trans(ExecutionModel.toFuture)) // List of async tests
-    val asyncResults = Future.traverse(testsAsync)(_.run())        // Future[List[Report[String]]]
-    val results      = Await.result(asyncResults, 1 minute)        // List[Report[String]]
-    multiBrowser.close()
-    results.foreach(_.assert())
+    case class Ref(tab: Tab[WebDriver]) {
+      def observe(): Obs =
+        tab.use(webDriver =>                    // Ensure we're on our allocated tab
+          FastDomZipperSelenium.html(webDriver) // Create a DomZipper starting at the <html> tag
+            .ensureConsistency($ =>             // Ensure page doesn't change mid-observation
+              new Obs($)))                      // Observe the page
+    }
     ```
+1. Add `.withSeleniumTab(_.tab)` to the end of your `Dsl` instance creation
+1. Create an instance of `MultiBrowser`
+1. If you need to perform per-browser setup, use `.onNewDriverWithTempTab` on your `MultiBrowser` instance
+1. If you need to perform per-tab setup, use `.onNewTab` on your `MultiBrowser` instance
+1. Ensure you call one of the following on your `MultiBrowser` instance:
+    * `.close()`
+    * `.closeRoot()`
+    * `.onShutdownClose()`
+    * `.onShutdownCloseRoot()`
+1. Use `.withLazyRef(Ref(multiBrowser.openTabTo(url)))` when you're creating your test
+1. Now run your tests in parallel and await all the results.
+   An example of how to do so can be seen in [`SeleniumParallelTest.scala`](../examples/jvm/src/test/scala/teststate/example/selenium/todo_parallel/SeleniumParallelTest.scala):
+  ```scala
+  val tests        = List[dsl.RunnableTest](...)                 // List of tests
+  val testsAsync   = tests.map(_.trans(ExecutionModel.toFuture)) // List of async tests
+  val asyncResults = Future.traverse(testsAsync)(_.run())        // Future[List[Report[String]]]
+  val results      = Await.result(asyncResults, 1 minute)        // List[Report[String]]
+  multiBrowser.close()
+  results.foreach(_.assert())
+  ```
 
-* The following extension methods are provided to `WebElement` instances:
+## Extension methods
 
-    ```scala
-    def children(): Vector[WebElement]
-    def classes(): Set[String]
-    def clearAndSendKeys(keys: String): Unit
-    def dragAndDrop(to: WebElement)(implicit d: WebDriver): Unit
-    def dragAndDropBy(offsetX: Int, offsetY: Int)(implicit d: WebDriver): Unit
-    def getValue(): Option[String]
-    def hoverMouseOver()(implicit d: WebDriver): Unit
-    def parent()(implicit d: WebDriver): WebElement
-    def scrollTo()(implicit d: WebDriver, s: ScrollLogic): Unit
-    def scrollToAndClick()(implicit d: WebDriver, s: ScrollLogic): Unit
-    def scrollToX()(implicit d: WebDriver, s: ScrollLogic): Unit
-    def scrollToY()(implicit d: WebDriver, s: ScrollLogic): Unit
-    def setValueTo(value: String): Unit
-    ```
+The following extension methods are provided to `WebDriver` instances:
+
+```scala
+def addStyleTag(content: String): Unit
+def disableCssAnimation(...): Unit
+def executeJsOrThrow(cmd: String, args: AnyRef*): AnyRef
+def onShutdownQuit(): Unit
+def unsetOnBeforeUnload(): Unit
+```
+
+The following extension methods are provided to `WebElement` instances:
+
+```scala
+def children(): Vector[WebElement]
+def classes(): Set[String]
+def clearAndSendKeys(keys: String): Unit
+def dragAndDrop(to: WebElement)(implicit d: WebDriver): Unit
+def dragAndDropBy(offsetX: Int, offsetY: Int)(implicit d: WebDriver): Unit
+def getValue(): Option[String]
+def hoverMouseOver()(implicit d: WebDriver): Unit
+def parent()(implicit d: WebDriver): WebElement
+def scrollTo()(implicit d: WebDriver, s: ScrollLogic): Unit
+def scrollToAndClick()(implicit d: WebDriver, s: ScrollLogic): Unit
+def scrollToX()(implicit d: WebDriver, s: ScrollLogic): Unit
+def scrollToY()(implicit d: WebDriver, s: ScrollLogic): Unit
+def setValueTo(value: String): Unit
+```
