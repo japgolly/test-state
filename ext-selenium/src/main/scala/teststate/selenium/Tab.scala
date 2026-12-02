@@ -2,6 +2,7 @@ package teststate.selenium
 
 import org.openqa.selenium.WebDriver
 import scala.concurrent.duration.Duration
+import scala.util.control.NonFatal
 import teststate.data.Id
 import teststate.selenium.Internal._
 import teststate.typeclass.ExecutionModel
@@ -121,6 +122,13 @@ object Tab {
       }
 
       override def closeTab(): Boolean = {
+        var primaryError: Throwable = null
+        def recordError(e: Throwable): Unit =
+          if (primaryError eq null)
+            primaryError = e
+          else if (primaryError ne e)
+            primaryError.addSuppressed(e)
+
         // Close the tab with lock held
         val callback = mutex {
           val init = stateLock.synchronized {
@@ -129,20 +137,38 @@ object Tab {
           init match {
             case Some((curTab, beforeCloseFn)) =>
               implicit def d: D = driver
-              for (t <- curTab) {
-                if (beforeCloseFn ne doNothing1) {
-                  tabSupport.activate(t)
-                  beforeCloseFn(d)
+              var afterCloseFn: D => Unit = doNothing1
+              var afterClosedFn: () => Unit = doNothing0
+              try {
+                for (t <- curTab) {
+                  if (beforeCloseFn ne doNothing1) {
+                    try {
+                      tabSupport.activate(t)
+                      beforeCloseFn(d)
+                    } catch {
+                      case NonFatal(e) => recordError(e)
+                    }
+                  }
+                  try {
+                    tabSupport.activate(t)
+                    tabSupport.closeActive()
+                  } catch {
+                    case NonFatal(e) => recordError(e)
+                  }
                 }
-                tabSupport.activate(t)
-                tabSupport.closeActive()
+              } finally {
+                stateLock.synchronized {
+                  closed = true
+                  tab = None
+                  afterCloseFn = afterClose
+                  afterClosedFn = afterClosed
+                }
               }
-              val (afterCloseFn, afterClosedFn) = stateLock.synchronized {
-                closed = true
-                tab = None
-                (afterClose, afterClosed)
+              if (afterCloseFn ne doNothing1) {
+                try afterCloseFn(d) catch {
+                  case NonFatal(e) => recordError(e)
+                }
               }
-              afterCloseFn(d)
               afterClosedFn
             case None =>
               null
@@ -153,14 +179,21 @@ object Tab {
         if (callback eq null)
           false
         else {
-          if (callback ne doNothing0)
-            callback()
+          if (callback ne doNothing0) {
+            try callback() catch {
+              case NonFatal(e) => recordError(e)
+            }
+          }
+          if (primaryError ne null)
+            throw primaryError
           true
         }
       }
 
       override def aroundFirstUse(around: D => Tab.ProcMod): this.type =
         stateLock.synchronized {
+          if (closed)
+            throw new TabAlreadyClosed()
           if (tab.isDefined)
             sys.error("Attempting to add a {before,after,around}FirstUse callback to a tab after its first use.")
           onFirstUse = Some(mergeProcMods(onFirstUse, around))
