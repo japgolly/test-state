@@ -82,6 +82,22 @@ object DomZipperJsoupTest extends TestSuite {
       assertEq(checkboxes.map(_.checked), Vector(true, false))
     }
 
+    "editables" - {
+      val z = DomZipperJsoup.parseBody(
+        """<form>
+          |  <input id="i1" type="text">
+          |  <input id="i2" type="text" disabled>
+          |  <textarea id="t1"></textarea>
+          |  <textarea id="t2" disabled="disabled"></textarea>
+          |  <select id="s1"><option>a</option></select>
+          |  <select id="s2" disabled><option>b</option></select>
+          |</form>""".stripMargin)
+      assertEq(z.editables0n.map(_.getAttribute("id")), Vector(Some("i1"), Some("t1"), Some("s1")))
+      assertEq(z.editables1n.map(_.getAttribute("id")), Vector(Some("i1"), Some("t1"), Some("s1")))
+      val single = DomZipperJsoup.parseBody("""<div><input id="only"><input id="off" disabled></div>""")
+      assertEq(single.editables01.map(_.getAttribute("id")), Some(Some("only")))
+    }
+
     "classes" - {
       "none" - assertEq($("form").classes, Set.empty[String])
       "some" - assertEq(name.classes, Set("a", "b", "c"))

@@ -246,7 +246,7 @@ object DomZipper {
   /** A CSS selector that finds any currently editable DOM. */
   val EditableSel: String =
     List("input", "textarea", "select")
-      .map(_ + ":not(:disabled)") // :not(:read-only) | Firefox errors out when :read-only is used
+      .map(_ + ":not([disabled])") // :not(:read-only) | Firefox errors out when :read-only is used
       .mkString(",")
 
   // ===================================================================================================================

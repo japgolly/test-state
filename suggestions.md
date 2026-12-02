@@ -4,34 +4,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-## Critical Bugs
-
-### 4. `DomZipper.EditableSel` (`editables01`/`0n`/`1n`) unconditionally throws `SelectorParseException` on `DomZipperJsoup` and `FastDomZipperSelenium`
-- **Location:** `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZipper.scala:169-171, 239-243`
-- **Current Code:**
-```scala
-  final def editables01 = collect01(EditableSel)
-  final def editables0n = collect0n(EditableSel)
-  final def editables1n = collect1n(EditableSel)
-...
-  /** A CSS selector that finds any currently editable DOM. */
-  val EditableSel: String =
-    List("input", "textarea", "select")
-      .map(_ + ":not(:disabled)") // :not(:read-only) | Firefox errors out when :read-only is used
-      .mkString(",")
-```
-- **Issue:** Jsoup's `QueryParser` (verified in Jsoup 1.24.1) does **not** support the `:disabled` pseudo-class. Because `editables01`/`editables0n`/`editables1n` are `final` and unconditionally pass `EditableSel`, calling any of them on `DomZipperJsoup` or `FastDomZipperSelenium` (whose fast backend is Jsoup) unconditionally throws `org.jsoup.select.Selector$SelectorParseException`, even under `failToOption`/`failToEither`.
-- **Proposed Change:** Use the standard attribute selector `:not([disabled])`, which works uniformly across Jsoup, CSS3, Sizzle, JSDOM, Chrome, and Firefox without fast/slow desync:
-```scala
-  /** A CSS selector that finds any currently editable DOM. */
-  val EditableSel: String =
-    List("input", "textarea", "select")
-      .map(_ + ":not([disabled])") // :not(:read-only) | Firefox errors out when :read-only is used
-      .mkString(",")
-```
-
----
-
 ## High-Severity Bugs
 
 ### 5. `Mutex.monadic` reenters a thread-owned lock across threads (deadlocking), allows foreign `unlock()`, and crashes on `Duration.Inf`
