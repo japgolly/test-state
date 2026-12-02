@@ -85,7 +85,7 @@ These instructions will help you get the most of test-state and Selenium.
 
   test-state provides support for Selenium parallelism and concurrency.
   The steps to follow are below.
-  (See `SeleniumParallelTest.scala` for an example.)
+  (See [`SeleniumParallelTest.scala`](../examples/jvm/src/test/scala/teststate/example/selenium/todo_parallel/SeleniumParallelTest.scala) for an example.)
 
   1. Add a `Tab[WebDriver]` to your ref. This will ensure that every test runs in its own dedicated tab.
      <br>**Don't** add a `WebDriver` to your ref — it will be provided via the tab.
@@ -110,7 +110,7 @@ These instructions will help you get the most of test-state and Selenium.
       * `.onShutdownCloseRoot()`
   1. Use `.withLazyRef(Ref(multiBrowser.openTabTo(url)))` when you're creating your test
   1. Now run your tests in parallel and await all the results.
-     An example of how to do so can be seen in `SeleniumParallelTest.scala`:
+     An example of how to do so can be seen in [`SeleniumParallelTest.scala`](../examples/jvm/src/test/scala/teststate/example/selenium/todo_parallel/SeleniumParallelTest.scala):
     ```scala
     val tests        = List[dsl.RunnableTest](...)                 // List of tests
     val testsAsync   = tests.map(_.trans(ExecutionModel.toFuture)) // List of async tests
