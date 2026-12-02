@@ -6,37 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Critical Bugs
 
-### 2. `MultiBrowser.openTab()` acquires `browser.mutex` while holding `outerMutex`, causing global stalls and AB-BA deadlocks
-- **Location:** `ext-selenium/src/main/scala/teststate/selenium/MultiBrowser.scala:99-106, 112-156` and `ext-selenium/src/main/scala/teststate/selenium/Tab.scala:148-178`
-- **Current Code:**
-```scala
-// MultiBrowser.scala:99-106
-      private def createTabWithoutLocking(browserIndex: Int): Tab[D] = {
-        val browser  = instances(browserIndex)
-        var tab      = null: Tab[D]
-        tab          = browser.multiTab.openTab().afterClosed(removeTab(browser.driver, tab))
-        val browser2 = browser.copy(tabs = browser.tabs :+ tab)
-        instances    = instances.updated(browserIndex, browser2)
-        tab
-      }
-
-// Tab.scala:174-178 (same pattern in aroundFirstUse/aroundEachUse/beforeClose/afterClose)
-      override def afterClosed(callback: => Unit): this.type =
-        mutex {
-          afterClosed = afterClosed >> callback
-          this
-        }
-```
-- **Issue:** `createTabWithoutLocking` runs inside `outerMutex { ... }` and calls `.afterClosed(...)` on the newly created `Tab`, which acquires `browser.mutex`:
-  1. **Cross-browser head-of-line blocking:** While browser `B` is busy inside `tab.use(...)`, `tab.useM(...)`, `onNewDriverWithTempTab(...)`, or `closeRoot()`, any `mb.openTab()` routed to `B` blocks on `B.mutex` while holding `outerMutex`, stalling `openTab()`, `removeTab()`, `close()`, `closeManagedTabs()`, `closeRoot()`, and callback registration across all other browsers.
-  2. **AB-BA deadlock:** If code holding `B.mutex` (e.g., inside `tab.use(...)` or `onNewDriverWithTempTab(...)`) calls any `MultiBrowser` method acquiring `outerMutex` concurrently with another thread calling `mb.openTab()` routed to `B`, the two threads deadlock (`B.mutex -> outerMutex` vs `outerMutex -> B.mutex`).
-  3. **Thread-pool starvation:** With `useM` on a bounded `ExecutionContext`, `openTab()` threads blocked on `B.mutex` while holding `outerMutex` can starve the async continuation that releases `B.mutex`. Similarly, `MultiTab.openTabTo(url)` calls `.beforeFirstUse(_.get(url))`, unnecessarily blocking on `browser.mutex`.
-- **Proposed Change:**
-  1. In `Tab.scala`, guard per-tab mutable state (`tab`, `closed`, `onFirstUse`, `onEachUse`, `beforeClose`, `afterClose`, `afterClosed`) with a dedicated leaf lock `private val stateLock = new AnyRef` instead of the shared browser `mutex` in `aroundFirstUse`, `aroundEachUse`, `beforeClose`, `afterClose`, and `afterClosed`. Inside `prepareWithoutLocking()` and `closeTab()` (which hold `browser.mutex`), acquire `stateLock` only briefly for field reads/writes — never while calling `tabSupport` or user callbacks. Lock ordering becomes strictly `{outerMutex, browser.mutex} -> tab.stateLock`.
-  2. To preserve the ordering guarantee that `onNewTab` on another tab routed to a browser still running `onNewDriverWithTempTab` runs strictly *after* `onNewDriverWithTempTab` completes, store `setupDone: CountDownLatch` (nullable; allocated only when `onNewDriverT ne doNothing1`) on `MultiBrowser.Browser`, count it down in `setup`'s `finally`, and call `if (setupDone ne null) setupDone.await()` after releasing `outerMutex` and before invoking `onNewTabFn(tab)`.
-
----
-
 ### 3. `Retry.Policy.fixedIntervalWithTimeout` busy-spins / infinite-loops when `now == deadline`, and its `overOnce` branch is unreachable via `retryFnI`
 - **Location:** `core/shared/src/main/scala/teststate/run/Retry.scala:42-53, 103-125`
 - **Current Code:**

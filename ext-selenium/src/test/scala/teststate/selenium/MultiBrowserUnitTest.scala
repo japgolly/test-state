@@ -3,10 +3,11 @@ package teststate.selenium
 import cats.instances.int._
 import cats.instances.string._
 import cats.instances.vector._
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 import org.openqa.selenium.WebDriver
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
-import scala.concurrent.{Await, Future}
+import scala.concurrent.{Await, Future, blocking}
 import teststate.selenium.TestUtil._
 import utest._
 
@@ -99,6 +100,126 @@ object MultiBrowserUnitTest extends TestSuite {
         t2.use(_ => "ok")
       }, 2.seconds)
       assertEq(res, "ok")
+    }
+
+    "openTabDoesNotBlockOnBusyBrowser" - {
+      implicit val ts: StubTabSupport = new StubTabSupport
+      val mb = MultiBrowser(null: WebDriver, GrowthStrategy.singleBrowser)
+      val tab1 = mb.openTab()
+      val inUse = new CountDownLatch(1)
+      val releaseUse = new CountDownLatch(1)
+
+      val useFuture = Future {
+        tab1.use { _ =>
+          inUse.countDown()
+          assert(blocking(releaseUse.await(5, TimeUnit.SECONDS)))
+        }
+      }
+
+      try {
+        assert(inUse.await(5, TimeUnit.SECONDS))
+
+        val openFuture = Future {
+          val tab2 = mb.openTab()
+          val tab3 = mb.openTabTo("https://example.com")
+          (tab2, tab3)
+        }
+        val (tab2, tab3) = Await.result(openFuture, 2.seconds)
+        assert(tab2 ne tab1)
+        assert(tab3 ne tab2)
+      } finally {
+        releaseUse.countDown()
+      }
+
+      Await.result(useFuture, 5.seconds)
+    }
+
+    "noAbBaDeadlockBetweenUseAndOpenTab" - {
+      implicit val ts: StubTabSupport = new StubTabSupport
+      val mb = MultiBrowser(null: WebDriver, GrowthStrategy.singleBrowser)
+      val tab1 = mb.openTab()
+      val inUse = new CountDownLatch(1)
+      val openStarted = new CountDownLatch(1)
+
+      val useFuture = Future {
+        tab1.use { _ =>
+          inUse.countDown()
+          assert(blocking(openStarted.await(5, TimeUnit.SECONDS)))
+          mb.onNewTab(_ => ())
+          mb.openTab()
+        }
+      }
+
+      assert(inUse.await(5, TimeUnit.SECONDS))
+      val openFuture = Future {
+        openStarted.countDown()
+        mb.openTab()
+      }
+
+      val tabFromUse  = Await.result(useFuture, 2.seconds)
+      val tabFromOpen = Await.result(openFuture, 2.seconds)
+      assert(tabFromUse ne tabFromOpen)
+    }
+
+    "concurrentOpenTabWaitsForSetupWithoutBlockingOuterMutex" - {
+      implicit val ts: StubTabSupport = new StubTabSupport
+      val setupStarted = new CountDownLatch(1)
+      val allowSetupFinish = new CountDownLatch(1)
+      val secondTabRouted = new CountDownLatch(1)
+      val logLock = new AnyRef
+      var log = Vector.empty[String]
+      def record(s: String): Unit = logLock.synchronized { log :+= s }
+
+      val strategy = GrowthStrategy { counts =>
+        if (counts.nonEmpty)
+          secondTabRouted.countDown()
+        GrowthStrategy.singleBrowser.nextBrowser(counts)
+      }
+
+      val mb = MultiBrowser(null: WebDriver, strategy)
+        .onNewDriverWithTempTab { _ =>
+          setupStarted.countDown()
+          assert(blocking(allowSetupFinish.await(5, TimeUnit.SECONDS)))
+          record("setup.done")
+        }
+        .onNewTab { _ =>
+          record("onNewTab")
+        }
+
+      val t1Future = Future { mb.openTab() }
+      var t2Future: Future[Tab[WebDriver]] = null
+
+      try {
+        assert(setupStarted.await(5, TimeUnit.SECONDS))
+
+        t2Future = Future { mb.openTab() }
+        assert(secondTabRouted.await(5, TimeUnit.SECONDS))
+
+        // Verify outerMutex is not blocked while t2 waits for setup to finish
+        Await.result(Future { mb.onNewDriver(_ => ()); () }, 2.seconds)
+        assertEq(logLock.synchronized(log), Vector.empty[String])
+      } finally {
+        allowSetupFinish.countDown()
+      }
+
+      val tab1 = Await.result(t1Future, 5.seconds)
+      val tab2 = Await.result(t2Future, 5.seconds)
+      assert(tab1 ne tab2)
+      assertEq(logLock.synchronized(log), Vector("setup.done", "onNewTab", "onNewTab"))
+    }
+
+    "nestedOpenTabInsideSetupDoesNotSelfDeadlock" - {
+      implicit val ts: StubTabSupport = new StubTabSupport
+      var nestedTab: Tab[WebDriver] = null
+      var mb: MultiBrowser[WebDriver] = null
+      mb = MultiBrowser(null: WebDriver, GrowthStrategy.singleBrowser)
+        .onNewDriverWithTempTab { _ =>
+          nestedTab = mb.openTab()
+        }
+
+      val tab = Await.result(Future { mb.openTab() }, 2.seconds)
+      assert(nestedTab != null)
+      assert(nestedTab ne tab)
     }
 
   }

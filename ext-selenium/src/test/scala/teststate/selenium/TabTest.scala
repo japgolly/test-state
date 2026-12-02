@@ -2,10 +2,11 @@ package teststate.selenium
 
 import cats.instances.string._
 import cats.instances.vector._
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 import org.openqa.selenium.WebDriver
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
-import scala.concurrent.{Await, Future}
+import scala.concurrent.{Await, Future, blocking}
 import teststate.selenium.TestUtil._
 import teststate.typeclass.ExecutionModel
 import utest._
@@ -107,6 +108,52 @@ object TabTest extends TestSuite {
           "beforeFirst", "beforeEach", "useM1", "afterEach", "afterFirst",
           "beforeEach", "useM2", "afterEach"
         )
+      )
+    }
+
+    "callbackRegistrationDoesNotBlockOnBrowserMutex" - {
+      val mutex = Mutex()
+      val ts = new StubTabSupport
+      val tab1 = Tab(null: WebDriver, mutex, ts)("root")
+      val tab2 = Tab(null: WebDriver, mutex, ts)("root")
+      val inUse = new CountDownLatch(1)
+      val releaseUse = new CountDownLatch(1)
+      var log = Vector.empty[String]
+      def record(s: String): Unit = synchronized { log :+= s }
+
+      val useFuture = Future {
+        tab1.use { _ =>
+          inUse.countDown()
+          assert(blocking(releaseUse.await(5, TimeUnit.SECONDS)))
+        }
+      }
+
+      try {
+        assert(inUse.await(5, TimeUnit.SECONDS))
+
+        val regFuture = Future {
+          tab2
+            .beforeFirstUse(_ => record("beforeFirst"))
+            .afterFirstUse(_ => record("afterFirst"))
+            .beforeEachUse(_ => record("beforeEach"))
+            .afterEachUse(_ => record("afterEach"))
+            .beforeClose(_ => record("beforeClose"))
+            .afterClose(_ => record("afterClose"))
+            .afterClosed(record("afterClosed"))
+          ()
+        }
+        Await.result(regFuture, 2.seconds)
+      } finally {
+        releaseUse.countDown()
+      }
+
+      Await.result(useFuture, 5.seconds)
+
+      tab2.use(_ => record("use"))
+      assert(tab2.closeTab())
+      assertEq(
+        log,
+        Vector("beforeFirst", "beforeEach", "use", "afterEach", "afterFirst", "beforeClose", "afterClose", "afterClosed")
       )
     }
 
