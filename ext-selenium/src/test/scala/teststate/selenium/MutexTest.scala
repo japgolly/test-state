@@ -5,7 +5,7 @@ import java.time.Instant
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
-import scala.concurrent.{Await, Future}
+import scala.concurrent.{Await, ExecutionContext, Future, blocking}
 import teststate.data._
 import teststate.selenium.TestUtil._
 import teststate.typeclass.{ErrorHandler, ExecutionModel}
@@ -109,6 +109,75 @@ object MutexTest extends TestSuite {
         release.countDown()
         Await.result(holder, 5.seconds)
       }
+    }
+
+    "foreignUnlockDuringMonadicThrowsAndKeepsLock" - {
+      implicit val em: ExecutionModel[Future] = ExecutionModel.scalaFuture
+      val m = Mutex()
+      val acquired = new CountDownLatch(1)
+      val release = new CountDownLatch(1)
+
+      val f = m.monadic(
+        Future {
+          acquired.countDown()
+          assert(blocking(release.await(5, TimeUnit.SECONDS)))
+          123
+        },
+        2.seconds,
+        5.millis
+      )
+
+      try {
+        assert(acquired.await(5, TimeUnit.SECONDS))
+        intercept[IllegalMonitorStateException](m.unlock())
+        assert(!m.tryLock(10.millis))
+      } finally {
+        release.countDown()
+      }
+
+      assertEq(Await.result(f, 2.seconds), 123)
+      assert(m.tryLock(10.millis))
+      m.unlock()
+    }
+
+    "monadicDoesNotReenterThreadLockAcrossThreads" - {
+      val directEc = new ExecutionContext {
+        override def execute(runnable: Runnable): Unit = runnable.run()
+        override def reportFailure(cause: Throwable): Unit = throw cause
+      }
+      val directEm = ExecutionModel.scalaFuture(directEc)
+      val m = Mutex()
+
+      val mf = Await.result(Future {
+        m.lock()
+        try
+          m.monadic(Future { Thread.sleep(20); 77 }(global), 10.millis, 5.millis)(directEm)
+        finally
+          m.unlock()
+      }(global), 2.seconds)
+
+      assertEq(Await.result(mf, 2.seconds), 77)
+      assert(m.tryLock(10.millis))
+      m.unlock()
+    }
+
+    "nonFiniteAndZeroDurations" - {
+      implicit val em: ExecutionModel[Future] = ExecutionModel.scalaFuture
+      val m = Mutex()
+
+      assert(m.tryLock(Duration.Inf))
+      m.unlock()
+
+      assert(m.tryLock(Duration.Zero))
+      m.unlock()
+
+      assert(!m.tryLock(Duration.MinusInf))
+      assert(!m.tryLock(Duration.Undefined))
+
+      val res = Await.result(m.monadic(Future.successful(5), Duration.Inf, Duration.Inf), 2.seconds)
+      assertEq(res, 5)
+      assert(m.tryLock(10.millis))
+      m.unlock()
     }
 
   }

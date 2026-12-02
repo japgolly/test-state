@@ -7,7 +7,7 @@ import teststate.typeclass.ExecutionModel
 
 final class Mutex {
   private val semaphore = new Semaphore(1)
-  private var owner: Thread = null
+  private var owner: AnyRef = null
   private var holds: Int = 0
 
   private def tryReenter(): Boolean = synchronized {
@@ -19,10 +19,22 @@ final class Mutex {
       false
   }
 
-  private def onAcquired(t: Thread): Unit = synchronized {
-    owner = t
+  private def onAcquired(newOwner: AnyRef): Unit = synchronized {
+    owner = newOwner
     holds = 1
   }
+
+  private def tryAcquireSemaphore(wait: Duration): Boolean =
+    if (!wait.isFinite) {
+      if (wait == Duration.Inf) {
+        semaphore.acquire()
+        true
+      } else
+        false
+    } else if (wait <= Duration.Zero)
+      semaphore.tryAcquire()
+    else
+      semaphore.tryAcquire(wait.toNanos, TimeUnit.NANOSECONDS)
 
   def lock(): Unit = {
     if (!tryReenter()) {
@@ -32,19 +44,23 @@ final class Mutex {
   }
 
   def tryLock(wait: Duration): Boolean =
-    tryLock(wait, Thread.currentThread())
-
-  private def tryLock(wait: Duration, ownerIfAcquired: Thread): Boolean =
     if (tryReenter())
       true
-    else if (semaphore.tryAcquire(wait.toMillis, TimeUnit.MILLISECONDS)) {
-      onAcquired(ownerIfAcquired)
+    else if (tryAcquireSemaphore(wait)) {
+      onAcquired(Thread.currentThread())
       true
     } else
       false
 
-  def unlock(): Unit = synchronized {
-    if (holds == 0 || ((owner ne null) && (owner ne Thread.currentThread())))
+  private def tryLockToken(wait: Duration, token: AnyRef): Boolean =
+    if (tryAcquireSemaphore(wait)) {
+      onAcquired(token)
+      true
+    } else
+      false
+
+  private def unlockOwner(expectedOwner: AnyRef): Unit = synchronized {
+    if (holds == 0 || (owner ne expectedOwner))
       throw new IllegalMonitorStateException()
     if (holds == 1) {
       owner = null
@@ -54,27 +70,34 @@ final class Mutex {
       holds -= 1
   }
 
+  def unlock(): Unit =
+    unlockOwner(Thread.currentThread())
+
   def apply[A](a: => A): A = {
     lock()
     try a finally unlock()
   }
 
   def monadic[M[_], A](ma: => M[A], wait: Duration, retry: Duration)
-                      (implicit EM: ExecutionModel[M]): M[A] = {
-    def unlockM: M[Unit] = EM.point(unlock())
-    val retryStep: M[Unit Or A] = EM.pure(Left(()))
+                      (implicit EM: ExecutionModel[M]): M[A] =
+    if (EM eq ExecutionModel.Immediate)
+      apply(ma)
+    else {
+      val retryStep: M[Unit Or A] = EM.pure(Left(()))
+      val retryNanos = if (retry.isFinite && retry > Duration.Zero) retry.toNanos else 0L
 
-    EM.tailrec[Unit, A](()) { _ =>
-      EM.flatten(
-        EM.point {
-          if (tryLock(wait, null))
-            EM.map[A, Unit Or A](EM.doFinally(ma, unlockM))(Right(_))
-          else
-            EM.flatMap(EM.now)(now => EM.schedule(retryStep, now.plusMillis(retry.toMillis)))
-        }
-      )
+      EM.tailrec[Unit, A](()) { _ =>
+        EM.flatten(
+          EM.point {
+            val token = new AnyRef
+            if (tryLockToken(wait, token))
+              EM.map[A, Unit Or A](EM.doFinally(ma, EM.point(unlockOwner(token))))(Right(_))
+            else
+              EM.flatMap(EM.now)(now => EM.schedule(retryStep, now.plusNanos(retryNanos)))
+          }
+        )
+      }
     }
-  }
 }
 
 object Mutex {
