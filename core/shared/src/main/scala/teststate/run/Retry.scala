@@ -104,7 +104,7 @@ object Retry {
     def fixedIntervalWithTimeout(intervalMs: Long, timeoutMs: Long): Policy =
       apply { (ctx, now) =>
         val deadline = ctx.firstFailure.plusMillis(timeoutMs)
-        if (now.isAfter(deadline)) {
+        if (!now.isBefore(deadline)) {
           // Because retries are scheduled they aren't guaranteed to execute on time
           // It isn't uncommon with high concurrency to see one attempt then a huuuuugue delay due to
           // thread contention, then finally we arrive here and see that now+interval > deadline

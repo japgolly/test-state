@@ -253,6 +253,18 @@ object RetryTest extends TestSuite {
         //   |          |        |   |
         // -6.8s    deadline   -0.2s |
         "overTwice" - test(6.8.seconds, 0.2.seconds)(None)
+
+        // Attempt just failed exactly at the deadline — stop (do not busy-spin / infinite-loop)
+        "atDeadlineAlreadyTried" - test(6.seconds, 0.millis)(None)
+
+        // Last failure was before the deadline, now == deadline — try once at the deadline
+        "atDeadlineTryOnce" - test(6.seconds, 2.seconds)(Some(now))
+
+        // Zero timeout with failure at now — stop immediately
+        "zeroTimeout" - {
+          val p0 = Retry.Policy.fixedIntervalWithTimeout(1.second, Duration.Zero)
+          assert(p0.nextTry(retryCtx(now), now) == None)
+        }
       }
     }
 
