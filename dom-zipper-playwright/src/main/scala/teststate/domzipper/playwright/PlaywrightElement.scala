@@ -10,7 +10,10 @@ final case class PlaywrightElement(locator: Locator) {
     locator.locator("css=>" + sel).all().asScala.iterator.map(PlaywrightElement.apply).toVector
 
   def classNames(): Vector[String] =
-    locator.getAttribute("class").split("\\s+").filter(_.nonEmpty).toVector
+    locator.getAttribute("class") match {
+      case null => Vector.empty
+      case s    => s.split("\\s+").filter(_.nonEmpty).toVector
+    }
 
   def parent(): Option[PlaywrightElement] = {
     val p = locator.locator("xpath=..")

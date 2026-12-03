@@ -168,7 +168,8 @@ object TestState {
     .dependsOn(domZipperJVM)
     .settings(
       moduleName := "dom-zipper-playwright",
-      libraryDependencies += Dep.playwright.value)
+      libraryDependencies += Dep.playwright.value,
+      Test / javaOptions += ("-Dsbt.baseDirectory=" + baseDirectory.value.getAbsolutePath))
 
   lazy val domZipperSelenium = project
     .in(file("dom-zipper-selenium"))
