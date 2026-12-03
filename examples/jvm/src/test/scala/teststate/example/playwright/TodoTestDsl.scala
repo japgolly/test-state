@@ -25,10 +25,10 @@ object TodoTestDsl {
   val visibleItemNames = dsl.focus("Visible item names").collection(_.obs.itemCompleteButtons.keys)
 
   def setNewText(text: String): dsl.Actions =
-    dsl.action(s"Set new text to '$text'")(_.obs.newItemInput.dom.locator.fill(text))
+    dsl.action(s"Set new text to '$text'")(_.obs.newItemInput.dom.fill(text))
 
   val clickAdd: dsl.Actions =
-    dsl.action("Click the 'Add' button")(_.obs.newItemButton.dom.locator.click())
+    dsl.action("Click the 'Add' button")(_.obs.newItemButton.dom.click())
 
   def addItem(text: String): dsl.Actions =
     ( setNewText(text)
@@ -41,12 +41,12 @@ object TodoTestDsl {
     dsl.action("Complete item: " + name).attempt(_.obs.itemCompleteButtons.get(name) match {
       case None            => Some("Item not found.")
       case Some(None)      => Some("Item missing 'Complete' button.")
-      case Some(Some(dom)) => dom.locator.click(); None
+      case Some(Some(dom)) => dom.click(); None
     })
       .updateState(State.completed.modify(_ + 1))
 
   val toggleShowCompleted: dsl.Actions =
-    dsl.action("Toggle ShowCompleted")(_.obs.showCompleteInput.dom.locator.click())
+    dsl.action("Toggle ShowCompleted")(_.obs.showCompleteInput.dom.click())
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
