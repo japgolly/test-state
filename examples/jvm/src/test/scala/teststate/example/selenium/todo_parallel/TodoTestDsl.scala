@@ -36,7 +36,7 @@ object TodoTestDsl {
   val visibleItemNames = dsl.focus("Visible item names").collection(_.obs.itemCompleteButtons.keys)
 
   def setNewText(text: String): dsl.Actions =
-    dsl.action(s"Set new text to '$text'")(_.obs.newItemInput.dom().sendKeys(text))
+    dsl.action(s"Set new text to '$text'")(_.obs.newItemInput.dom().clearAndSendKeys(text))
 
   val clickAdd: dsl.Actions =
     dsl.action("Click the 'Add' button")(_.obs.newItemButton.dom().click())
