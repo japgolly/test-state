@@ -98,23 +98,25 @@ When retries are enabled, then test execution is
 
 # Modules
 
-| Module                | Description | JVM | JS |
-|-----------------------|-------------|-----|-----|
-| `core`                | The core module. | JVM | JS |
-| `dom-zipper`          | Standalone utility for observing web DOM with precision with conciseness.<br>This is the base API; concrete implementations below.<br>See [doc/DOM_ZIPPERS.md](doc/DOM_ZIPPERS.md). | JVM | JS |
-| `dom-zipper-jsoup`    | DOM zipper built on [Jsoup](https://jsoup.org). | JVM | |
-| `dom-zipper-selenium` | DOM zipper built on [Selenium](https://www.selenium.dev/).<br>Also comes with a fast version with uses Jsoup for nearly all operations which is 5-50x faster.<br>See [doc/SELENIUM.md](doc/SELENIUM.md). | JVM | |
-| `dom-zipper-sizzle`   | DOM zipper built on [Sizzle](https://sizzlejs.com/). | | JS |
-| `ext-cats`            | Extensions for [Cats](https://typelevel.org/cats/). | JVM | JS |
-| `ext-cats-effect`     | Extensions for [Cats Effect](https://typelevel.org/cats-effect/). | JVM | JS |
-| `ext-nyaya`           | Extensions for [Nyaya](https://github.com/japgolly/nyaya). | JVM | JS |
-| `ext-scalajs-react`   | Extensions for [scalajs-react](https://github.com/japgolly/scalajs-react). | | JS |
-| `ext-selenium`        | Extensions for [Selenium](https://www.selenium.dev/). | JVM | |
-| `ext-zio`             | Extensions for [ZIO](https://zio.dev/). | JVM | JS |
+| Module                  | Description | JVM | JS |
+|-------------------------|-------------|-----|-----|
+| `core`                  | The core module. | JVM | JS |
+| `dom-zipper`            | Standalone utility for observing web DOM with precision with conciseness.<br>This is the base API; concrete implementations below.<br>See [doc/DOM_ZIPPERS.md](doc/DOM_ZIPPERS.md). | JVM | JS |
+| `dom-zipper-jsoup`      | DOM zipper built on [Jsoup](https://jsoup.org). | JVM | |
+| `dom-zipper-playwright` | DOM zipper built on [Playwright](https://playwright.dev/java/). | JVM | |
+| `dom-zipper-selenium`   | DOM zipper built on [Selenium](https://www.selenium.dev/).<br>Also comes with a fast version with uses Jsoup for nearly all operations which is 5-50x faster.<br>See [doc/SELENIUM.md](doc/SELENIUM.md). | JVM | |
+| `dom-zipper-sizzle`     | DOM zipper built on [Sizzle](https://sizzlejs.com/). | | JS |
+| `ext-cats`              | Extensions for [Cats](https://typelevel.org/cats/). | JVM | JS |
+| `ext-cats-effect`       | Extensions for [Cats Effect](https://typelevel.org/cats-effect/). | JVM | JS |
+| `ext-nyaya`             | Extensions for [Nyaya](https://github.com/japgolly/nyaya). | JVM | JS |
+| `ext-scalajs-react`     | Extensions for [scalajs-react](https://github.com/japgolly/scalajs-react). | | JS |
+| `ext-selenium`          | Extensions for [Selenium](https://www.selenium.dev/). | JVM | |
+| `ext-zio`               | Extensions for [ZIO](https://zio.dev/). | JVM | JS |
 
 
 # Examples
 
+* [Playwright](./examples/jvm/src/test/scala/teststate/example/playwright/) - Demonstrates Playwright testing of external web content.
 * [REST service](./examples/jvm/src/test/scala/teststate/example/rest/) - Demonstrates using Cats Effect, Tapir and sttp to test a REST service.
 * [Scala.Js + React](./examples/js/) - Demonstrates DomZipper, invariants, actions, basics.
 * [Selenium](./examples/jvm/src/test/scala/teststate/example/selenium/) - Demonstrates Selenium testing of external web content, using retry scheduling (instead of `Thread.sleep`), parallelism and concurrency.

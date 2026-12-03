@@ -2,7 +2,7 @@ package teststate.domzipper.selenium
 
 import java.io.File
 
-object SeleniumTestUtil {
+object TestUtil {
 
   lazy val CI: Boolean =
     Option(System.getProperty("CI")).exists(_.nonEmpty)

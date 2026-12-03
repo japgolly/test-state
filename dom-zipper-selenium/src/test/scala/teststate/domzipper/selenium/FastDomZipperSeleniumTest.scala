@@ -16,7 +16,7 @@ object FastDomZipperSeleniumTest extends TestSuite {
     HtmlScrub.default >> HtmlScrub.joinLines
 
   lazy val driver: ChromeDriver = {
-    val testHtmlPath = SeleniumTestUtil.testResource("test.html").getAbsoluteFile
+    val testHtmlPath = TestUtil.testResource("test.html").getAbsoluteFile
     val options = new ChromeOptions()
     options.addArguments("--headless=new")
     val d = new ChromeDriver(options)

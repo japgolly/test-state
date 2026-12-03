@@ -13,7 +13,7 @@ import utest._
 object DomZipperSeleniumTest extends TestSuite {
 
   lazy val driver: ChromeDriver = {
-    val testHtmlPath = SeleniumTestUtil.testResource("test.html").getAbsoluteFile
+    val testHtmlPath = TestUtil.testResource("test.html").getAbsoluteFile
     val options = new ChromeOptions()
     options.addArguments("--headless=new")
     val d = new ChromeDriver(options)
