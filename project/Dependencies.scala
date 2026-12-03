@@ -14,6 +14,7 @@ object Dependencies {
     val jsoup           = "1.24.1"
     val microlibs       = "4.3.0"
     val nyaya           = "1.2.0"
+    val playwright      = "1.65.2"
     val scala2          = "2.13.18"
     val scala3          = "3.3.9"
     val scalaJsDom      = "2.8.1"
@@ -46,6 +47,7 @@ object Dependencies {
     val nyayaGen             = Def.setting("com.github.japgolly.nyaya"         %%% "nyaya-gen"               % Ver.nyaya)
     val nyayaProp            = Def.setting("com.github.japgolly.nyaya"         %%% "nyaya-prop"              % Ver.nyaya)
     val nyayaTest            = Def.setting("com.github.japgolly.nyaya"         %%% "nyaya-test"              % Ver.nyaya)
+    val playwright           = Def.setting("com.microsoft.playwright"            % "playwright"              % Ver.playwright)
     val scalaJsDom           = Def.setting("org.scala-js"                      %%% "scalajs-dom"             % Ver.scalaJsDom)
     val scalaJsJavaTime      = Def.setting("io.github.cquiroz"                 %%% "scala-java-time"         % Ver.scalaJsJavaTime)
     val scalaJsReactCore     = Def.setting("com.github.japgolly.scalajs-react" %%% "core"                    % Ver.scalaJsReact)

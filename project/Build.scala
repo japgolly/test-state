@@ -96,6 +96,7 @@ object TestState {
         coreJVM,
         domZipperJsoup,
         domZipperJVM,
+        domZipperPlaywright,
         domZipperSelenium,
         extCatsJVM,
         extCatsEffectJVM,
@@ -160,6 +161,15 @@ object TestState {
     .settings(
       moduleName := "dom-zipper-jsoup",
       libraryDependencies += Dep.jsoup.value)
+
+  lazy val domZipperPlaywright = project
+    .in(file("dom-zipper-playwright"))
+    .configure(commonSettings.jvm, publicationSettings.jvm, testSettingsCI.jvm)
+    .dependsOn(domZipperJVM)
+    .settings(
+      moduleName := "dom-zipper-playwright",
+      libraryDependencies += Dep.playwright.value,
+      Test / javaOptions += ("-Dsbt.baseDirectory=" + baseDirectory.value.getAbsolutePath))
 
   lazy val domZipperSelenium = project
     .in(file("dom-zipper-selenium"))
@@ -281,7 +291,7 @@ object TestState {
     .in(file("examples"))
     .jvmConfigure(_
       .configure(commonSettings.jvm, preventPublication, testSettingsCI.jvm)
-      .dependsOn(coreJVM, domZipperSelenium, extSelenium, extCatsEffectJVM)
+      .dependsOn(coreJVM, domZipperPlaywright, domZipperSelenium, extSelenium, extCatsEffectJVM)
       .settings(
         libraryDependencies ++= Seq(
           Dep.http4sServer.value,
