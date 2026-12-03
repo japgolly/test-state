@@ -96,6 +96,7 @@ object TestState {
         coreJVM,
         domZipperJsoup,
         domZipperJVM,
+        domZipperPlaywright,
         domZipperSelenium,
         extCatsJVM,
         extCatsEffectJVM,
@@ -160,6 +161,14 @@ object TestState {
     .settings(
       moduleName := "dom-zipper-jsoup",
       libraryDependencies += Dep.jsoup.value)
+
+  lazy val domZipperPlaywright = project
+    .in(file("dom-zipper-playwright"))
+    .configure(commonSettings.jvm, publicationSettings.jvm, testSettingsCI.jvm)
+    .dependsOn(domZipperJVM)
+    .settings(
+      moduleName := "dom-zipper-playwright",
+      libraryDependencies += Dep.playwright.value)
 
   lazy val domZipperSelenium = project
     .in(file("dom-zipper-selenium"))
