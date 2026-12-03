@@ -4,7 +4,8 @@ import com.microsoft.playwright.Locator
 import scala.jdk.CollectionConverters._
 
 final case class PlaywrightElement(locator: Locator) {
-  assert(locator.count() == 1, s"Locator must point to exactly one element, but points to ${locator.count()} elements.")
+  assert(locator.count() == 1,
+    s"Locator [$locator] must point to exactly one element, but points to ${locator.count()} elements.")
 
   def children(sel: String = "*"): Vector[PlaywrightElement] =
     locator.locator("css=>" + sel).all().asScala.iterator.map(PlaywrightElement.apply).toVector
