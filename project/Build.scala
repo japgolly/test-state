@@ -291,7 +291,7 @@ object TestState {
     .in(file("examples"))
     .jvmConfigure(_
       .configure(commonSettings.jvm, preventPublication, testSettingsCI.jvm)
-      .dependsOn(coreJVM, domZipperSelenium, extSelenium, extCatsEffectJVM)
+      .dependsOn(coreJVM, domZipperPlaywright, domZipperSelenium, extSelenium, extCatsEffectJVM)
       .settings(
         libraryDependencies ++= Seq(
           Dep.http4sServer.value,
