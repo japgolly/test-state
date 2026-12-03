@@ -13,17 +13,18 @@
     val TestStateVer = "3.2.0"
 
     libraryDependencies ++= Seq(
-      "com.github.japgolly.test-state" %%% "core"                % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%% "dom-zipper"          % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%  "dom-zipper-jsoup"    % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%  "dom-zipper-selenium" % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%% "dom-zipper-sizzle"   % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%% "ext-cats"            % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%% "ext-cats-effect"     % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%% "ext-nyaya"           % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%% "ext-scalajs-react"   % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%  "ext-selenium"        % TestStateVer % Test,
-      "com.github.japgolly.test-state" %%% "ext-zio"             % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%% "core"                  % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%% "dom-zipper"            % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%  "dom-zipper-jsoup"      % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%  "dom-zipper-playwright" % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%  "dom-zipper-selenium"   % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%% "dom-zipper-sizzle"     % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%% "ext-cats"              % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%% "ext-cats-effect"       % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%% "ext-nyaya"             % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%% "ext-scalajs-react"     % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%  "ext-selenium"          % TestStateVer % Test,
+      "com.github.japgolly.test-state" %%% "ext-zio"               % TestStateVer % Test,
     )
     ```
 
@@ -35,10 +36,11 @@
     package my.app.test
 
     object TestState
-      extends teststate.Exports                    // Core. Most important piece.
-         with teststate.domzipper.jsoup.Exports    // This already extends Core
-         with teststate.domzipper.selenium.Exports // This already extends Core
-         with teststate.domzipper.sizzle.Exports   // This already extends Core
+      extends teststate.Exports                      // Core. Most important piece.
+         with teststate.domzipper.jsoup.Exports      // This already extends Core
+         with teststate.domzipper.playwright.Exports // This already extends Core
+         with teststate.domzipper.selenium.Exports   // This already extends Core
+         with teststate.domzipper.sizzle.Exports     // This already extends Core
          with teststate.CatsSupport
          with teststate.CatsEffectSupport
          with teststate.NyayaSupport
