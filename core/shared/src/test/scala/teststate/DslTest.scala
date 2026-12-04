@@ -305,6 +305,24 @@ object DslTest extends TestSuite {
         val report = Plan.action(action).withoutObserver.withoutState.withoutRef.run()
         report.assert()
       }
+
+      "elemChangesByUsesAfterForName" - {
+        var items = List(1, 2)
+        val dsl = Dsl[Unit, List[Int], (List[Int], List[Int])]
+        val check = dsl.focus("Items")
+          .collection(_.obs)
+          .assert.elemChangesBy(_.state._1, _.state._2)
+        val action = dsl.action("replace 1 with 3")(_ => items = List(2, 3))
+          .updateState(_ => (List(1), List(3))) +> check
+        val report = Plan.action(action)
+          .withObserver(dsl.observer.watch(items))
+          .withInitialState((Nil, Nil))
+          .withoutRef
+          .run()
+        report.assert()
+        val text = report.format(Report.Format.Default.uncolouredAscii.alwaysShowChildren)
+        assertContains(text, "Items should change: -1 +3.")
+      }
     }
 
     "increaseBy" - {
@@ -425,6 +443,12 @@ object DslTest extends TestSuite {
         val name = fn(Some(BeforeAfter((), ())))
         assertEq(name.value, "Items should change: -1 +2.")
         assertEq(name.value, "Items should change: -1 +2.")
+      }
+
+      "collChangeFnUsesAfter" - {
+        val fn = NameUtils.collChangeFn[Int, Int]("Items", true, "change", i => List(i), i => List(i * 10))
+        val name = fn(Some(BeforeAfter(before = 1, after = 2)))
+        assertEq(name.value, "Items should change: -2 +20.")
       }
 
       "subjectShouldVerbLaziness" - {

@@ -46,7 +46,7 @@ object NameUtils {
                          expectAdd: I => IterableOnce[A])
                         (implicit sa: Display[A]): Option[BeforeAfter[I]] => Name = {
     case None    => subjectShouldVerb(focusName, pos, s"$verb: <?>")
-    case Some(BeforeAfter(i, _)) =>
+    case Some(BeforeAfter(_, i)) =>
       Name.now {
         val del = expectDel(i)
         val add = expectAdd(i)

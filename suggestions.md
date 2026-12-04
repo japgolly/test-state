@@ -6,34 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 15. `NameUtils.collChangeFn` evaluates `expectDel`/`expectAdd` on `before` while `FocusColl.AssertOps.elemChangesBy` evaluates them on `after`
-- **Location:** `core/shared/src/main/scala/teststate/dsl/NameUtils.scala:42-59` and `core/shared/src/main/scala/teststate/dsl/Dsl.scala:526-538`
-- **Current Code:**
-```scala
-// NameUtils.scala:48-52
-    case None    => subjectShouldVerb(focusName, pos, s"$verb: <?>")
-    case Some(BeforeAfter(i, _)) =>
-      Name.now {
-        val del = expectDel(i)
-        val add = expectAdd(i)
-
-// Dsl.scala:528-537
-        around(
-          NameFn(NameUtils.collChangeFn(focusName, positive, "change", del, add)))(
-          os => focusFn(os).iterator.toVector)(
-          (os, b) =>
-            d(ElemChanges.Args(
-              before    = b,
-              after     = focusFn(os),
-              expectDel = del(os),
-              expectAdd = add(os)
-            )).map(ev))
-```
-- **Issue:** In `around(...)(before)((os, b) => ...)`, `os` is the **after** `OS` (`ros2`), so `elemChangesBy` evaluates `del(after)` and `add(after)`. Meanwhile, `NameUtils.collChangeFn` matches `BeforeAfter(i, _)` and evaluates `expectDel(before)` and `expectAdd(before)`. Whenever `obs` or `state` changes during the action, the report step name contradicts the actual assertion (e.g., verifying `+3` and passing while reporting `Items shouldn't change.`).
-- **Proposed Change:** Change `NameUtils.scala:49` from `case Some(BeforeAfter(i, _)) =>` to `case Some(BeforeAfter(_, i)) =>` so the step name uses `after`, matching `elemChangesBy`'s runtime check.
-
----
-
 ### 16. `DomZipper.selectedOption` ignores `isCapable(Selected)` (breaking `.slowOnly()`), and `DomZipperBase.selectedOption` wrongly runs the first-option fallback on live backends and ignores `size > 1` / `disabled` on static backends
 - **Location:** `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZipper.scala:189-210`, `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZipperBase.scala:115-129`, and `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZippersFastAndSlow.scala:121-125`
 - **Current Code:**
