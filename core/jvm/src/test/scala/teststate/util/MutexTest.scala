@@ -1,7 +1,8 @@
-package teststate.selenium
+package teststate.util
 
 import cats.instances.int._
 import cats.instances.string._
+import japgolly.microlibs.testutil.TestUtil._
 import java.time.Instant
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{CountDownLatch, ForkJoinPool, ForkJoinWorkerThread, TimeUnit}
@@ -10,7 +11,6 @@ import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
 import scala.concurrent.{Await, BlockContext, CanAwait, ExecutionContext, Future, Promise, blocking}
 import teststate.data._
-import teststate.selenium.TestUtil._
 import teststate.typeclass.{ErrorHandler, ExecutionModel}
 import utest._
 

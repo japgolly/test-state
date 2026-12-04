@@ -1,6 +1,7 @@
 package teststate.selenium
 
 import org.openqa.selenium.WebDriver
+import teststate.util.Mutex
 
 trait MultiTab[+D <: WebDriver] {
   def openTab(): Tab[D]

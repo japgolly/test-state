@@ -6,6 +6,7 @@ import scala.concurrent.duration.Duration
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.control.NonFatal
 import teststate.selenium.Internal._
+import teststate.util.Mutex
 
 /** Creates tabs across multiple browsers.
   *

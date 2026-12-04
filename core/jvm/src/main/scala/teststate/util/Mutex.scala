@@ -1,4 +1,4 @@
-package teststate.selenium
+package teststate.util
 
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.{Semaphore, TimeUnit}

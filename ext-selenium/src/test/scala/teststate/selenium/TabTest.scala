@@ -9,6 +9,7 @@ import scala.concurrent.duration._
 import scala.concurrent.{Await, Future, blocking}
 import teststate.selenium.TestUtil._
 import teststate.typeclass.ExecutionModel
+import teststate.util.Mutex
 import utest._
 
 object TabTest extends TestSuite {

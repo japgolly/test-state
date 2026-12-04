@@ -6,6 +6,7 @@ import scala.util.control.NonFatal
 import teststate.data.Id
 import teststate.selenium.Internal._
 import teststate.typeclass.ExecutionModel
+import teststate.util.Mutex
 
 /** Access to a specific tab in a browser.
   *
