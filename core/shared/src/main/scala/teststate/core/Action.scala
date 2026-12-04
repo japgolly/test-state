@@ -131,7 +131,7 @@ object Action {
     Conditional((m, f) => m match {
       case a: Single [F, R, O, S, E] => a.copy(run = a.run when f)
       case a: Group  [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
-      case a: SubTest[F, R, O, S, E] => a.copy(action = a.action when f)
+      case a: SubTest[F, R, O, S, E] => a.copy(action = CoreExports.actionsInstanceConditional.when(a.action, f))
       case a: Loop   [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
     })
 

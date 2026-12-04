@@ -6,46 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 8. `Sack.sackInstanceConditionalR` fails to guard `Sack.CoProduct` and `Left(NamedError)`, breaking `.when`/`.unless`/`.skip` on `dsl.fail` and all `choose*` combinators
-- **Location:** `core/shared/src/main/scala/teststate/data/Sack.scala:78-79` and `core/shared/src/main/scala/teststate/core/CoreExports.scala:26-31`
-- **Current Code:**
-```scala
-// Sack.scala:78-79
-  implicit def sackInstanceConditionalR[A, B, I](implicit c: Conditional[B, I]): Conditional[Sack[A, B], I] =
-    Conditional((s, f) => s.rmap(c.when(_, f)))
-```
-- **Issue:** `Sack.rmap` maps `CoProduct(n, p)` to `CoProduct(n, p(_) rmap f)`, and `Conditional.conditionalRight` leaves `Left(NamedError)` unchanged. Thus `p(i)` is never guarded by `f(i)`:
-  1. `dsl.fail("Should skip")("boom").skip` (implemented via `chooseActionAttempt`) still executes and **fails with `"boom"`** instead of skipping.
-  2. `dsl.chooseAction("Pick")(ros => click(ros.obs.head)).when(_.obs.nonEmpty)` still executes `p(ros)` when `obs` is empty, throwing `NoSuchElementException`.
-  3. `dsl.chooseAction("Empty")(_ => dsl.emptyAction).skip` runs `p(ros)` -> `Sack.empty` -> `Progress.prepareNext` line 111 emits **`Result.Pass`** instead of `Result.Skip`.
-  4. `dsl.chooseInvariant` / `choosePoint` / `chooseAround` / `choose*Attempt` + `.when(false)` / `.skip` still executes `p(os)`, throwing or failing on `Left(err)`.
-  5. `chooseAction("Pick")(_ => a1 >> a2).when(cond)` applies `cond` separately to `a1` and `a2` instead of once before choosing.
-- **Proposed Change:** Add a helper on `Sack` (mirroring `NamedOps.scala:43-52`):
-```scala
-  def conditionalE[A, B, E](c: Conditional[B, A],
-                            onSkip: NameFn[A] => Sack[A, NamedError[Failure[E]] Or B])
-                           : Conditional[Sack[A, NamedError[Failure[E]] Or B], A] =
-    Conditional { (s, f) =>
-      def go(s: Sack[A, NamedError[Failure[E]] Or B]): Sack[A, NamedError[Failure[E]] Or B] =
-        s match {
-          case v @ Value(Left(ne)) =>
-            val nf = NameFn.const(ne.name)
-            CoProduct(nf, a => if (f(a)) v else onSkip(nf))
-          case Value(Right(b))     => Value(Right(c.when(b, f)))
-          case Product(ss)         => if (ss.isEmpty) empty else Product(ss.map(go))
-          case CoProduct(n, p)     => CoProduct(n, a => if (f(a)) p(a) else onSkip(n))
-        }
-      go(s)
-    }
-```
-  Then provide higher-priority `Conditional` instances in `CoreExports` (shadowing `Sack.sackInstanceConditionalR`, matching `checksInstanceDisplay`):
-  - `Actions[F, R, O, S, E]` with `onSkip = n => Sack.Value(Right(Action.Outer(n, Action.Single.skip, Sack.empty)))` (must **not** return `Sack.empty`, because `Progress.prepareNext` treats an empty `CoProduct` result as `Result.Pass`).
-  - `Points[O, S, E]` with `onSkip = n => Sack.Value(Right(Point(n, _ => Skipped)))`.
-  - `Invariants[O, S, E]` with `onSkip = n => Sack.Value(Right(Invariant.Point(Point(n, _ => Skipped))))`.
-  - `Arounds[O, S, E]` with `onSkip = _ => Sack.empty` (or a `Skipped` `Around.Point`).
-
----
-
 ### 9. `Action.SubTest` ignores `.when`/`.unless`/`.skip` for pre-conditions, sub-invariants, and post-conditions (and re-evaluates `when` per child action)
 - **Location:** `core/shared/src/main/scala/teststate/core/Action.scala:93-94, 122-127` and `core/shared/src/main/scala/teststate/run/Runner.scala:733-745`
 - **Current Code:**
