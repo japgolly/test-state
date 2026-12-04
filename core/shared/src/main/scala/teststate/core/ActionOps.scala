@@ -221,10 +221,10 @@ object ActionOps {
 
         override def mapR[F[_], R, O, S, E, X](x: Inner[F, R, O, S, E])(f: X => R) =
           x match {
-            case Single (r)    => Single (i => r(i mapR f))
-            case Group  (a, c) => Group  (a mapR f, c.mapR(f))
-            case SubTest(a, i) => SubTest(a mapR f, i)
-            case Loop   (r, c) => Loop   (i => r(i mapR f).mapR(f), c.mapR(f))
+            case Single (r)       => Single (i => r(i mapR f))
+            case Group  (a, c)    => Group  (a mapR f, c.mapR(f))
+            case SubTest(a, i, c) => SubTest(a mapR f, i, c.mapR(f))
+            case Loop   (r, c)    => Loop   (i => r(i mapR f).mapR(f), c.mapR(f))
           }
 
         override def mapOS[F[_], R, O, S, E, X, Y](action: Inner[F, R, O, S, E])(f: X => O, g: Y => S)(h: (Y, S) => Y)(implicit em: ExecutionModel[F]) =
@@ -240,8 +240,8 @@ object ActionOps {
             case Group(a, c) =>
               Group(a.mapOS(f, g)(h), c.mapOS(f, g))
 
-            case SubTest(a, i) =>
-              SubTest(a.mapOS(f, g)(h), i.mapOS(f, g))
+            case SubTest(a, i, c) =>
+              SubTest(a.mapOS(f, g)(h), i.mapOS(f, g), c.mapOS(f, g))
 
             case Loop(run, c) =>
               Loop(i => run(i.mapOS(f, g)).mapOS(f, g)(h), c.mapOS(f, g))
@@ -249,10 +249,10 @@ object ActionOps {
 
         override def mapE[F[_], R, O, S, E, X](action: Inner[F, R, O, S, E])(f: E => X)(implicit em: ExecutionModel[F]) =
           action match {
-            case Single (r)    => Single(r(_).map(fn => () => em.map(fn())(_.bimap(f, _.andThen(_ leftMap f)))))
-            case Group  (a, c) => Group(a mapE f, c mapE f)
-            case SubTest(a, i) => SubTest(a mapE f, i mapE f)
-            case Loop   (r, c) => Loop(r(_).mapE(f), c mapE f)
+            case Single (r)       => Single(r(_).map(fn => () => em.map(fn())(_.bimap(f, _.andThen(_ leftMap f)))))
+            case Group  (a, c)    => Group(a mapE f, c mapE f)
+            case SubTest(a, i, c) => SubTest(a mapE f, i mapE f, c mapE f)
+            case Loop   (r, c)    => Loop(r(_).mapE(f), c mapE f)
           }
 
         override def pmapR[F[_], R, O, S, E, X](x: Inner[F, R, O, S, E])(f: X => E Or R)(implicit em: ExecutionModel[F]) =
@@ -263,8 +263,8 @@ object ActionOps {
             case Group(a, c) =>
               Group(a pmapR f, c pmapR f)
 
-            case SubTest(a, i) =>
-              SubTest(a pmapR f, i)
+            case SubTest(a, i, c) =>
+              SubTest(a pmapR f, i, c pmapR f)
 
             case Loop(run, c) =>
               Loop(
@@ -285,8 +285,8 @@ object ActionOps {
             case Group(a, c) =>
               Group(a pmapO f, c pmapO f)
 
-            case SubTest(a, i) =>
-              SubTest(a pmapO f, i pmapO f)
+            case SubTest(a, i, c) =>
+              SubTest(a pmapO f, i pmapO f, c pmapO f)
 
             case Loop(run, c) =>
               Loop(
@@ -308,8 +308,8 @@ object ActionOps {
             case Group(a, c) =>
               Group(a.modS(name, m), c)
 
-            case SubTest(a, i) =>
-              SubTest(a.modS(name, m), i)
+            case SubTest(a, i, c) =>
+              SubTest(a.modS(name, m), i, c)
 
             case Loop(run, c) =>
               Loop(ros => run(ros).modS(m, ros.obs), c)
@@ -354,7 +354,7 @@ object ActionOps {
           a.inner match {
             case Action.Single(_)      => VectorTree.one(name)
             case Action.Group(a2, _)   => VectorTree.one(name, a2.nameTree)
-            case Action.SubTest(a2, _) => VectorTree.one(name, a2.nameTree)
+            case Action.SubTest(a2, _, _) => VectorTree.one(name, a2.nameTree)
             case Action.Loop(_, _)     => VectorTree.one(name)
           }
         }

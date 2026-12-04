@@ -6,28 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 9. `Action.SubTest` ignores `.when`/`.unless`/`.skip` for pre-conditions, sub-invariants, and post-conditions (and re-evaluates `when` per child action)
-- **Location:** `core/shared/src/main/scala/teststate/core/Action.scala:93-94, 122-127` and `core/shared/src/main/scala/teststate/run/Runner.scala:733-745`
-- **Current Code:**
-```scala
-// Action.scala:93-94, 122-127
-  final case class SubTest[F[_], R, O, S, E](action    : Actions[F, R, O, S, E],
-                                             invariants: Invariants[O, S, E]) extends Inner[F, R, O, S, E]
-...
-  implicit def actionInnerInstanceConditional[F[_], R, O, S, E]: Conditional[Inner[F, R, O, S, E], ROS[R, O, S]] =
-    Conditional((m, f) => m match {
-      case a: Single [F, R, O, S, E] => a.copy(run = a.run when f)
-      case a: Group  [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
-      case a: SubTest[F, R, O, S, E] => a.copy(action = a.action when f)
-    })
-```
-- **Issue:** Applying `.skip` or `.when(cond)` to a `SubTest` (`plan.asAction("sub")`) only pushes `when(f)` onto `a.action` instead of guarding the `SubTest` itself:
-  1. When `cond` is `false` (or `.skip`), `Runner` still runs `Outer.check` pre-conditions, initial `subInvariants`, and `Outer.check` post-conditions. If any fail, the skipped `SubTest` **fails**; if they pass, it reports `✓` (Pass) instead of `-` (Skip) and increments `stats.performedChecks`.
-  2. When `cond` is initially `true`, `f` is re-evaluated before every inner action inside the subtest (inconsistent with `Group`), so an inner state change making `f` false skips the remaining steps mid-subtest.
-- **Proposed Change:** Add `cond: Group.Cond[R, O, S, E] = Group.Cond.always` to `Action.SubTest`, transform `cond` in `ActionOps`'s `mapR`/`mapOS`/`mapE`/`pmapR`/`pmapO` on `SubTest`, combine `cond` in `actionInnerInstanceConditional` (outer-first; see #10), and evaluate `attempt.attempt(cond.permit(p.ros))` in `Runner.scala:733` identically to `Action.Group` (lines 716–730) before running pre-checks, `subtest`, or post-checks.
-
----
-
 ### 10. `Action.actionInnerInstanceConditional` orders `Group` conditions inner-before-outer, causing `group.pmapR(f).when(guard)` and `group.pmapR(f).skip` to fail instead of skipping
 - **Location:** `core/shared/src/main/scala/teststate/core/Action.scala:122-127`
 - **Current Code:**

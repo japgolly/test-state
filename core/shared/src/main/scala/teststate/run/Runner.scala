@@ -766,18 +766,31 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                     }
 
                   // ===================================================================================================
-                  case Action.SubTest(action, subInvariants) =>
-                    val runFn = (ros: ROS, postChks: PostCheckFn) => {
-                      val t    = Plan(action, subInvariants).withObserver(test.observer)
-                      val subP = subtest(t, invariants, refFn, ros, false)
-                      EM.flatMap(subP)(s =>
-                        retryPostChecks(s.history, s.ros, postChks, reObserve))
+                  case Action.SubTest(action, subInvariants, cond) =>
+                    // Retry here doesn't make sense. This bit is pure and deterministic
+                    attempt.attempt(cond.permit(p.ros)) match {
+                      case Right(Right(true)) =>
+                        val runFn = (ros: ROS, postChks: PostCheckFn) => {
+                          val t    = Plan(action, subInvariants).withObserver(test.observer)
+                          val subP = subtest(t, invariants, refFn, ros, false)
+                          EM.flatMap(subP)(s =>
+                            retryPostChecks(s.history, s.ros, postChks, reObserve))
+                        }
+                        val p0         = p.copy(history = History.empty)
+                        val preChecks1 = (p: P) => runPreChecks(name, Sack.empty, check, false, p)
+                        def preChecksF = runPreChecksWithRetry(preChecks1, reObserve, p0)
+                        val logic      = runWithChecksAround(preChecksF, runFn)
+                        EM.map(logic)(s => s.copy(history = p.history ++ s.history))
+
+                      case Right(Right(false)) =>
+                        EM.pure(p :+ History.Step(name, Skip))
+
+                      case Right(Left(e)) =>
+                        EM.pure(p :+ History.Step(name, Fail(Failure NoCause e)))
+
+                      case Left(e) =>
+                        EM.pure(p :+ History.Step(name, Fail(e)))
                     }
-                    val p0         = p.copy(history = History.empty)
-                    val preChecks1 = (p: P) => runPreChecks(name, Sack.empty, check, false, p)
-                    def preChecksF = runPreChecksWithRetry(preChecks1, reObserve, p0)
-                    val logic      = runWithChecksAround(preChecksF, runFn)
-                    EM.map(logic)(s => s.copy(history = p.history ++ s.history))
 
                   // ===================================================================================================
                   case Action.Loop(run, cond) =>

@@ -488,6 +488,68 @@ object RunnerTest extends TestSuite {
         assertEq(r.result, Result.Pass)
         assertEq(r.stats.performedActions, 2)
       }
+
+      "subTest" - {
+        "skipSkipsChecksAndInvariants" - {
+          var preRan  = false
+          var invRan  = false
+          var actRan  = false
+          var postRan = false
+          val pre  = dsl.test("Pre")  { _ => preRan  = true; false }
+          val inv  = dsl.test("Inv")  { _ => invRan  = true; false }
+          val act  = dsl.action("A")  { _ => actRan  = true }
+          val post = dsl.test("Post") { _ => postRan = true; false }
+          val sub  = (pre +> Plan(act, inv).asAction("Sub") +> post).skip
+          val r    = Plan.action(sub).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(preRan, false)
+          assertEq(invRan, false)
+          assertEq(actRan, false)
+          assertEq(postRan, false)
+          assertEq(r.result, Result.Skip)
+          assertEq(r.stats.performedActions, 0)
+          assertEq(r.stats.performedChecks, 0)
+          assertRun(r,
+            """
+              |- Sub
+              |- All skipped.
+            """.stripMargin)
+        }
+
+        "whenFalseWithPassingChecksReportsSkip" - {
+          val pre  = dsl.test("Pre")(_ => true)
+          val inv  = dsl.test("Inv")(_ => true)
+          val post = dsl.test("Post")(_ => true)
+          val sub  = (pre +> Plan(nop, inv).asAction("Sub") +> post).when(_ => false)
+          val r    = Plan.action(sub).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(r.result, Result.Skip)
+          assertEq(r.stats.performedActions, 0)
+          assertEq(r.stats.performedChecks, 0)
+          assertRun(r,
+            """
+              |- Sub
+              |- All skipped.
+            """.stripMargin)
+        }
+
+        "whenEvaluatedOnceBeforeSubTest" - {
+          val d = Dsl[Unit, Unit, Int]
+          var condCalls = 0
+          var ran1 = false
+          var ran2 = false
+          val a1 = d.action("A1")(_ => ran1 = true).updateState(_ + 1)
+          val a2 = d.action("A2")(_ => ran2 = true)
+          val sub = Plan.action(a1 >> a2).asAction("Sub").when { ros =>
+            condCalls += 1
+            ros.state == 0
+          }
+          val r = Plan.action(sub).withoutObserver.withInitialState(0).withoutRef.run()
+          assertEq(condCalls, 1)
+          assertEq(ran1, true)
+          assertEq(ran2, true)
+          assertEq(r.result, Result.Pass)
+          assertEq(r.stats.performedActions, 2)
+        }
+      }
     }
 
     "choice" - {

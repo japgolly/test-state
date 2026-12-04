@@ -99,7 +99,8 @@ object Action {
   }
 
   final case class SubTest[F[_], R, O, S, E](action    : Actions[F, R, O, S, E],
-                                             invariants: Invariants[O, S, E]) extends Inner[F, R, O, S, E]
+                                             invariants: Invariants[O, S, E],
+                                             cond      : Group.Cond[R, O, S, E] = Group.Cond.always) extends Inner[F, R, O, S, E]
 
   final case class Outer[F[_], R, O, S, E](name : NameFn[ROS[R, O, S]],
                                            inner: Inner[F, R, O, S, E],
@@ -131,7 +132,7 @@ object Action {
     Conditional((m, f) => m match {
       case a: Single [F, R, O, S, E] => a.copy(run = a.run when f)
       case a: Group  [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
-      case a: SubTest[F, R, O, S, E] => a.copy(action = CoreExports.actionsInstanceConditional.when(a.action, f))
+      case a: SubTest[F, R, O, S, E] => a.copy(cond = Group.Cond.when(f) |+| a.cond)
       case a: Loop   [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
     })
 
