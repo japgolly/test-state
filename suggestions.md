@@ -6,26 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 13. Uncaught `refFn()` exceptions crash `Runner` (losing `Report`/`History`), and `refFnWithRetry` blocks via `ExecutionModel.Immediate` even for async `Future` and Scala.js
-- **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:349-356, 665-669, 780-783, 839-841`
-- **Current Code:**
-```scala
-// Runner.scala:349-356
-      val refFnWithRetry: () => R =
-        () => retryPolicy.unsafeRetryOnException(Retry.Scope.Reference, refFn(), {
-          stats.retries += 1
-          refFn()
-        })
-
-      val ref = refFnWithRetry()
-```
-- **Issue:**
-  1. `unsafeRetryOnException` rethrows `f.theCause` when retries exhaust (or immediately under `Retry.Policy.never`), and none of the 4 `refFn()` call sites (`run`, `reObserve`, `runInvariantsOnRetry`, `observeAndTestWithRetry`) catch exceptions. If a `withRefByName` or `withLazyRef` throws mid-test, the exception escapes `Runner.run` / fails the `Future`, losing the entire `Report`, prior `History`, `ErrorHandler[E]`, and `Stats`.
-  2. `unsafeRetryOnException` hardcodes `ExecutionModel.Immediate`. On JVM `Future`, retries block the `ExecutionContext` worker thread via `Thread.sleep` instead of using `EM.schedule`. On Scala.js, `Platform.threadSleep` is a no-op, turning `fixedIntervalWithTimeout` into a synchronous CPU busy-loop freezing the JS event loop and burning through `fixedIntervalAndAttempts` with zero delay.
-- **Proposed Change:** Replace `refFnWithRetry: () => R` with an effectful `refWithRetry: () => F[FE Or R]` using `withRetry[FE Or R](Retry.Scope.Reference, () => attempt.attempt(refFn()))(_.isLeft)` (honoring `EM.schedule` and `ErrorHandler[E]`), and wrap `refFn()` with `attempt.attempt(refFn())` in `reObserve` / `runInvariantsOnRetry` / `observeAndTestWithRetry` so failures are reported cleanly in `History` rather than crashing `Runner`.
-
----
-
 ### 14. `Dsl.FocusOption`'s `assert`, `equal`, and `equalBy` omit `Display[Option[A]]`, silently ignoring all `Display[A]` instances
 - **Location:** `core/shared/src/main/scala/teststate/dsl/Dsl.scala:350-351, 367-371`
 - **Current Code:**

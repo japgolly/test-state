@@ -201,6 +201,28 @@ object RunnerTest extends TestSuite {
           """.stripMargin)
       }
 
+      "refInitial" - {
+        val test = Plan.action(nop).withObserver(dsl.observer(_.s)).withoutState
+        assertRun(test.withLazyRef(sys error "ref boom").run(),
+          """
+            |✘ Initial state.
+            |  ✘ Reference -- java.lang.RuntimeException: ref boom
+            |Performed 0 actions, 0 checks.
+          """.stripMargin)
+      }
+
+      "refMidTest" - {
+        val test = Plan.action(nop).withObserver(dsl.observer(_.s)).withoutState
+        val refFn = delayCrash(1)((_: Unit) => newState)
+        assertRun(test.withRefByName(refFn(())).run(),
+          """
+            |✘ NOP
+            |  ✓ Action
+            |  ✘ Reference -- java.lang.RuntimeException: NO MORE!
+            |Performed 1 action, 0 checks.
+          """.stripMargin)
+      }
+
       "obsAround" - {
         class Yar {
           lazy val b: Boolean = throw new RuntimeException("aaaahhhh!")
@@ -889,7 +911,7 @@ object RunnerTest extends TestSuite {
       import teststate.data.{Left => OrLeft, Or}
 
       type Thunk[A] = () => A
-      def mkThunkEM(clock: () => Long): ExecutionModel[Thunk] = new ExecutionModel[Thunk] {
+      def mkThunkEM(clock: () => Long, onSchedule: Instant => Unit = _ => ()): ExecutionModel[Thunk] = new ExecutionModel[Thunk] {
         override def point[A](a: => A): Thunk[A] = () => a
         override def pure[A](a: A): Thunk[A] = () => a
         override def map[A, B](fa: Thunk[A])(f: A => B): Thunk[B] = () => f(fa())
@@ -901,7 +923,10 @@ object RunnerTest extends TestSuite {
         override def recover[E, A](f: => Thunk[Failure[E] Or A])(implicit attempt: ErrorHandler[E]): Thunk[Failure[E] Or A] = () =>
           attempt.recover(f(), OrLeft(_))
         override def now: Thunk[Instant] = () => Instant.ofEpochMilli(clock())
-        override def schedule[A](task: => Thunk[A], startAt: Instant): Thunk[A] = () => task()
+        override def schedule[A](task: => Thunk[A], startAt: Instant): Thunk[A] = () => {
+          onSchedule(startAt)
+          task()
+        }
         override def doFinally[A, B](main: => Thunk[A], last: => Thunk[B]): Thunk[A] = () =>
           try main() finally { val _ = last() }
       }
@@ -940,6 +965,31 @@ object RunnerTest extends TestSuite {
 
         assert(!report.failed)
         assertEq(measuredMs, Some(250L))
+      }
+
+      "refRetryUsesExecutionModelSchedule" - {
+        import scala.concurrent.duration._
+        var scheduleCalls = 0
+        var refAttempts = 0
+        implicit val em: ExecutionModel[Thunk] = mkThunkEM(() => 1000L, _ => scheduleCalls += 1)
+
+        val d = Dsl.full[Thunk, Int, Int, Unit, String]
+        val act = d.action("act")(_ => () => ())
+        val policy = Retry.Policy.fixedIntervalAndAttempts(10.millis, 3)
+        val report = Plan.action(act)
+          .withObserver(d.observer.pure(identity))
+          .withoutState
+          .withRetryPolicy(policy)
+          .withLazyRef {
+            refAttempts += 1
+            if (refAttempts < 3) sys.error("not ready") else 42
+          }
+          .run()()
+
+        assert(!report.failed)
+        assertEq(refAttempts, 3)
+        assertEq(scheduleCalls, 2)
+        assertEq(report.stats.retries, 2)
       }
     }
 
