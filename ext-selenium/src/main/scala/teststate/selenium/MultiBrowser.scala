@@ -210,19 +210,40 @@ object MultiBrowser {
         }
       }
 
+      private def runAll[A](as: Iterable[A])(f: A => Unit): Unit = {
+        var err: Throwable = null
+        as.foreach { a =>
+          try f(a)
+          catch {
+            case NonFatal(e) =>
+              if (err eq null) err = e else if (err ne e) err.addSuppressed(e)
+          }
+        }
+        if (err ne null) throw err
+      }
+
       // Locks: outer, browser, outer
       override def close(quit: Boolean = true): Unit =
         if (quit)
           foreachBrowser(true)(b => b.mutex(b.driver.quit()))
         else
           foreachBrowser(true) { b =>
-            b.tabs.foreach(_.closeTab())
-            b.closeRoot()
+            var err: Throwable = null
+            try runAll(b.tabs)(t => { t.closeTab(); () })
+            catch {
+              case NonFatal(e) => err = e
+            }
+            try b.closeRoot()
+            catch {
+              case NonFatal(e) =>
+                if (err eq null) err = e else if (err ne e) err.addSuppressed(e)
+            }
+            if (err ne null) throw err
           }
 
       // Locks: outer, browser, outer
       override def closeManagedTabs(): Unit =
-        foreachBrowser(false)(_.tabs.foreach(_.closeTab()))
+        foreachBrowser(false)(b => runAll(b.tabs)(t => { t.closeTab(); () }))
 
       // Locks: outer, browser
       override def closeRoot(): Unit =
@@ -239,23 +260,25 @@ object MultiBrowser {
         par(bs)(f)
       }
 
-      private def par[A](as: Vector[A])(f: A => Unit): Unit = {
+      private def par[A](as: Vector[A])(f: A => Unit): Unit =
         as.length match {
           case 0 => ()
           case 1 => f(as.head)
           case n =>
             val threadPool = Executors.newFixedThreadPool(n)
             try {
-              implicit val ec = ExecutionContext.fromExecutorService(threadPool)
-              try {
-                val fs = Future.traverse(as)(b => Future(f(b)))
-                Await.result(fs, Duration.Inf)
-                ()
-              } finally
-                ec.shutdown()
+              implicit val ec: ExecutionContext = ExecutionContext.fromExecutorService(threadPool)
+              val fs = Future.traverse(as)(b => Future(scala.util.Try(f(b))))
+              val results = Await.result(fs, Duration.Inf)
+              var err: Throwable = null
+              results.foreach {
+                case scala.util.Success(_) => ()
+                case scala.util.Failure(e) =>
+                  if (err eq null) err = e else if (err ne e) err.addSuppressed(e)
+              }
+              if (err ne null) throw err
             } finally
               threadPool.shutdown()
         }
-      }
     }
 }

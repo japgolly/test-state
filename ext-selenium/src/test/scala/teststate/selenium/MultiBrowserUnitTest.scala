@@ -222,5 +222,87 @@ object MultiBrowserUnitTest extends TestSuite {
       assert(nestedTab ne tab)
     }
 
+    "closeQuitFalseClosesAllTabsAndRootEvenWhenCloseThrows" - {
+      var closedHandles = Vector.empty[String]
+      val err1 = new RuntimeException("tab1 boom")
+      val err2 = new RuntimeException("tab2 boom")
+      val err3 = new RuntimeException("root boom")
+      implicit val ts: TabSupport[WebDriver] = new TabSupport[WebDriver] {
+        override type TabHandle = String
+        private var nextId = 0
+        private var current = "root"
+        override def active()(implicit driver: WebDriver): String = current
+        override def open(root: String)(implicit driver: WebDriver): String = {
+          nextId += 1
+          current = s"tab-$nextId"
+          current
+        }
+        override def activate(tab: String)(implicit driver: WebDriver): Unit = current = tab
+        override def closeActive()(implicit driver: WebDriver): Unit = {
+          closedHandles :+= current
+          if (current == "root") throw err3
+          current = "root"
+        }
+      }
+
+      val mb = MultiBrowser(null: WebDriver, GrowthStrategy.singleBrowser)
+      val t1 = mb.openTab().afterClose(_ => throw err1)
+      val t2 = mb.openTab().afterClose(_ => throw err2)
+      t1.use(_ => ())
+      t2.use(_ => ())
+
+      val thrown = intercept[RuntimeException](mb.close(quit = false))
+      assert(thrown eq err1)
+      assertEq(thrown.getSuppressed.map(_.getMessage).toVector, Vector("tab2 boom", "root boom"))
+      assertEq(closedHandles, Vector("tab-1", "tab-2", "root"))
+    }
+
+    "closeManagedTabsClosesRemainingTabsWhenOneThrows" - {
+      implicit val ts: StubTabSupport = new StubTabSupport
+      var log = Vector.empty[String]
+      val err1 = new RuntimeException("tab1 boom")
+      val mb = MultiBrowser(null: WebDriver, GrowthStrategy.singleBrowser)
+      val t1 = mb.openTab().afterClose { _ => log :+= "t1"; throw err1 }
+      val t2 = mb.openTab().afterClose { _ => log :+= "t2" }
+      t1.use(_ => ())
+      t2.use(_ => ())
+
+      val thrown = intercept[RuntimeException](mb.closeManagedTabs())
+      assert(thrown eq err1)
+      assertEq(log, Vector("t1", "t2"))
+    }
+
+    "parWaitsForAllBrowsersBeforeRethrowing" - {
+      val b2Finished = new java.util.concurrent.atomic.AtomicBoolean(false)
+      val err1 = new RuntimeException("browser1 boom")
+      val err2 = new RuntimeException("browser2 boom")
+      implicit val ts: TabSupport[WebDriver] = new TabSupport[WebDriver] {
+        override type TabHandle = String
+        private var nextId = 0
+        override def active()(implicit driver: WebDriver): String = "root"
+        override def open(root: String)(implicit driver: WebDriver): String = synchronized {
+          nextId += 1
+          s"tab-$nextId"
+        }
+        override def activate(tab: String)(implicit driver: WebDriver): Unit = ()
+        override def closeActive()(implicit driver: WebDriver): Unit = ()
+      }
+
+      val mb = MultiBrowser(null: WebDriver, GrowthStrategy.maxTabs(1))
+      val t1 = mb.openTab().afterClose(_ => throw err1)
+      val t2 = mb.openTab().afterClose { _ =>
+        Thread.sleep(60)
+        b2Finished.set(true)
+        throw err2
+      }
+      t1.use(_ => ())
+      t2.use(_ => ())
+
+      val thrown = intercept[RuntimeException](mb.close(quit = false))
+      assert(b2Finished.get())
+      assert(thrown eq err1)
+      assertEq(thrown.getSuppressed.map(_.getMessage).toVector, Vector("browser2 boom"))
+    }
+
   }
 }
