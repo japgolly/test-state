@@ -110,6 +110,16 @@ def duplicate: DomZipper[DomZipper[A]]
 def unmap: DomZipper[Dom]
 ```
 
+### Other
+
+```scala
+def ensureConsistency[B](f: DomZipper => B): F[B]
+def prepare[B](f: DomZipper => B): () => B
+def startConsistencyCheck(): () => F[Unit]
+```
+
+See the [Selenium doc](./SELENIUM.md) for an explanation of consistency checks.
+
 ### DOM Collections
 
 There is a data type called `DomCollection` that provides a handy DSL for working with collections of DOM elements.
