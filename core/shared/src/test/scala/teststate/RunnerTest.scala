@@ -661,6 +661,49 @@ object RunnerTest extends TestSuite {
             |Performed 2 actions, 3 checks.
           """.stripMargin)
       }
+
+      "actionAddCheck" - {
+        "multiAction" - {
+          val d = Dsl[Unit, Int, Unit]
+          var x = 0
+          var preCalls = 0
+          var postCalls = 0
+          val a1 = d.action("A1")(_ => x += 1)
+          val a2 = d.action("A2")(_ => x += 1)
+          val pre = d.test("Pre") { os => preCalls += 1; os.obs == 0 }
+          val post = d.test("Post") { os => postCalls += 1; os.obs == 2 }
+          val delta = d.focus("x").value(_.obs).assert.increaseBy(2)
+          val chosen = pre +> d.chooseAction("Do both")(_ => a1 >> a2) +> post +> delta
+          val r = Plan.action(chosen).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+          assertEq(r.result, Result.Pass)
+          assertEq(preCalls, 1)
+          assertEq(postCalls, 1)
+          assertEq(r.stats.performedActions, 2)
+          assertEq(r.stats.performedChecks, 3)
+        }
+
+        "emptyChoice" - {
+          var checkCalls = 0
+          val check = dsl.test("Check") { _ => checkCalls += 1; false }
+          val chosen = dsl.chooseAction("Maybe")(_ => dsl.emptyAction) +> check
+          val r = Plan.action(chosen).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(checkCalls, 1)
+          assertEq(r.failed, true)
+          assertEq(r.stats.performedChecks, 1)
+        }
+
+        "nestedChoice" - {
+          val d = Dsl[Unit, Int, Unit]
+          var x = 0
+          val a1 = d.action("A1")(_ => x += 1)
+          val a2 = d.action("A2")(_ => x += 1)
+          val nested = d.chooseAction("Outer")(_ => d.chooseAction("Inner")(_ => a1 >> a2)) +> d.focus("x").value(_.obs).assert.increaseBy(2)
+          val r = Plan.action(nested).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+          assertEq(r.result, Result.Pass)
+          assertEq(r.stats.performedActions, 2)
+          assertEq(r.stats.performedChecks, 1)
+        }
+      }
     }
 
     "realOrder" - {

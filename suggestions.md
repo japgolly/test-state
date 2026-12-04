@@ -6,40 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 11. `ActionOps.addCheck` on `CoProduct` (`chooseAction`) and 1-element `Product` distributes checks onto each individual inner action and drops checks on empty choices
-- **Location:** `core/shared/src/main/scala/teststate/core/ActionOps.scala:399-405`
-- **Current Code:**
-```scala
-        override def addCheck[F[_], R, O, S, E](x: Actions[F, R, O, S, E])(c: Arounds[O, S, E]) =
-          x match {
-            case Product(ss) if ss.length != 1 =>
-              _group(_anonGroupName(ss), ss).addCheck(c).lift
-            case _ =>
-              x.rmap(_ map (_ addCheck c))
-          }
-```
-- **Issue:**
-  1. For `dsl.chooseAction("Do both")(_ => a1 >> a2) +> check`, `case _` calls `x.rmap(_ map (_ addCheck c))`, pushing `check` onto **every leaf action** inside `p(ros)`: post-checks run prematurely after `a1`, pre-checks run again before `a2`, and delta checks assert on `a1` and `a2` separately instead of around the chosen sequence.
-  2. For `dsl.chooseAction("Maybe")(_ => dsl.emptyAction) +> check`, `Sack.empty.rmap(...)` returns `Sack.empty`, silently dropping `check` (inconsistent with `dsl.emptyAction +> check`, which wraps in `"0 actions."` and executes `check`).
-  3. A 1-element `Product(Vector(CoProduct(...)))` or `Product(Vector(Product(Vector(a1, a2))))` also bypasses line 401 and hits the same `rmap` bug.
-- **Proposed Change:**
-```scala
-        override def addCheck[F[_], R, O, S, E](x: Actions[F, R, O, S, E])(c: Arounds[O, S, E]) =
-          x match {
-            case Value(v) =>
-              Value(v map (_ addCheck c))
-            case CoProduct(nf, p) =>
-              CoProduct(nf, ros => addCheck(p(ros))(c))
-            case Product(ss) =>
-              if (ss.length == 1)
-                addCheck(ss.head)(c)
-              else
-                _group(_anonGroupName(ss), ss).addCheck(c).lift
-          }
-```
-
----
-
 ### 12. `Runner.observeAndTestWithRetry` uses `Retry.Scope.PostAction` instead of `PostConditions` for `Action.Single`, and nests `observeWithRetry` causing `(k+1)²` multiplicative retries
 - **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:686-690, 835-855`
 - **Current Code:**

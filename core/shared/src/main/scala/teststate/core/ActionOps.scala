@@ -426,12 +426,17 @@ object ActionOps {
                 _group(_anonGroupName(ss), ss).times(n).lift
           }
 
-        override def addCheck[F[_], R, O, S, E](x: Actions[F, R, O, S, E])(c: Arounds[O, S, E]) =
+        override def addCheck[F[_], R, O, S, E](x: Actions[F, R, O, S, E])(c: Arounds[O, S, E]): Actions[F, R, O, S, E] =
           x match {
-            case Product(ss) if ss.length != 1 =>
-              _group(_anonGroupName(ss), ss).addCheck(c).lift
-            case _ =>
-              x.rmap(_ map (_ addCheck c))
+            case Value(v) =>
+              Value(v map (_ addCheck c))
+            case CoProduct(nf, p) =>
+              CoProduct(nf, ros => addCheck(p(ros))(c))
+            case Product(ss) =>
+              if (ss.length == 1)
+                addCheck(ss.head)(c)
+              else
+                _group(_anonGroupName(ss), ss).addCheck(c).lift
           }
 
         override def topLevelNames[F[_], R, O, S, E](s: Actions[F, R, O, S, E]): Vector[String] =
