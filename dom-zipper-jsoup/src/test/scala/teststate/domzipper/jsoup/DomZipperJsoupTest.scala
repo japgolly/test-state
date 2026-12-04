@@ -7,8 +7,10 @@ import cats.instances.string._
 import cats.instances.vector._
 import japgolly.microlibs.testutil.TestUtil._
 import org.jsoup.Jsoup
+import scala.collection.mutable.ListBuffer
+import teststate.domzipper.DomZipper.{CssSelResult, Layer}
 import teststate.domzipper.jsoup.Exports._
-import teststate.domzipper.{DomZippersFastAndSlow, ErrorHandler}
+import teststate.domzipper.{DomZipper, DomZipperBase, DomZippersFastAndSlow, ErrorHandler}
 import utest._
 
 object DomZipperJsoupTest extends TestSuite {
@@ -104,9 +106,112 @@ object DomZipperJsoupTest extends TestSuite {
     }
 
     "selectedOption" - {
+      def parseSelect(html: String) = DomZipperJsoup.parseBody(html).apply("select")
+
       "nonSelect" - assertEq($.failToOption.selectedOption.map(_ => ()), None)
       "explicit" - assertEq($("select", 1 of 2).selectedOptionText, Some("Saab"))
       "default" - assertEq($("select", 2 of 2).selectedOptionText, Some("A"))
+      "firstDisabled" - assertEq(
+        parseSelect("<select><option disabled>A</option><option>B</option><option>C</option></select>").selectedOptionText,
+        Some("B"))
+      "allDisabled" - assertEq(
+        parseSelect("<select><option disabled>A</option><option disabled>B</option></select>").selectedOptionText,
+        None)
+      "selectedDisabled" - assertEq(
+        parseSelect("<select><option selected disabled>Choose</option><option>A</option></select>").selectedOptionText,
+        Some("Choose"))
+      "multipleNoSelected" - assertEq(
+        parseSelect("<select multiple><option>A</option><option>B</option></select>").selectedOptionText,
+        None)
+      "sizeGt1NoSelected" - assertEq(
+        parseSelect("""<select size="3"><option>A</option><option>B</option></select>""").selectedOptionText,
+        None)
+      "sizeGt1WithSpaces" - assertEq(
+        parseSelect("""<select size=" 2 "><option>A</option><option>B</option></select>""").selectedOptionText,
+        None)
+      "sizeGt1Explicit" - assertEq(
+        parseSelect("""<select size="3"><option>A</option><option selected>B</option></select>""").selectedOptionText,
+        Some("B"))
+      "size1Default" - assertEq(
+        parseSelect("""<select size="1"><option>A</option><option>B</option></select>""").selectedOptionText,
+        Some("A"))
+      "empty" - assertEq(parseSelect("<select></select>").selectedOptionText, None)
+
+      "capableBackend" - {
+        final class LiveSelectZipper[F[_], A](
+          override protected val layers: DomZipperBase.Layers[JsoupElement],
+          override protected val peek: DomZipperBase.Layers[JsoupElement] => A
+        )(implicit
+          override protected val $: DomZipper.CssSelEngine[JsoupElement, JsoupElement],
+          override protected[domzipper] val htmlScrub: HtmlScrub,
+          override protected val F: ErrorHandler[F]
+        ) extends DomZipperBase.WithStore[F, JsoupElement, A, LiveSelectZipper] {
+          override protected def newStore[B](pos: Pos, peek: Peek[B]) = new LiveSelectZipper(pos, peek)
+          override def isCapable(c: DomZipper.Capability) = c == DomZipper.Capability.Selected
+          override def unmap = new LiveSelectZipper(layers, _.latest.dom)
+          override protected def self = this
+          override protected def copySelf[G[_]](h: HtmlScrub, g: ErrorHandler[G]) = new LiveSelectZipper(layers, peek)($, h, g)
+          override protected def rawChildren: CssSelResult[JsoupElement] = dom.children
+          override protected def rawChildren(sel: String): CssSelResult[JsoupElement] = dom.selectChildren(sel)
+          override protected def _parent: F[JsoupElement] = F.option(dom.parent, enrichErr("No parent"))
+          override def matches(sel: String): F[Boolean] = F pass dom.matches(sel)
+          override def getAttribute(name: String): Option[String] = dom.attr(name)
+          override protected[domzipper] def _outerHTML = dom.outerHtml
+          override protected[domzipper] def _innerHTML = dom.innerHtml
+          override def innerText: String = dom.innerText
+          override def value: F[String] = F pass dom.underlying.`val`()
+          override def checked: F[Boolean] = F pass dom.isSelected
+          override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
+          override def classes: Set[String] = dom.classNames
+          override def tagName = dom.getTagName
+        }
+
+        def mkLive(html: String, liveSel: Option[String]): (LiveSelectZipper[ErrorHandler.Id, JsoupElement], ListBuffer[String]) = {
+          val queries = ListBuffer.empty[String]
+          implicit val eng: DomZipper.CssSelEngine[JsoupElement, JsoupElement] =
+            DomZipper.CssSelEngine { (css, parent) =>
+              queries += css
+              if (css == "option:checked")
+                liveSel.fold(Vector.empty[JsoupElement])(s => parent.select(s))
+              else
+                parent.select(css)
+            }
+          implicit val eh: ErrorHandler[ErrorHandler.Id] = ErrorHandler.Throw
+          val el = Jsoup.parse(s"<html>$html</html>").selectFirst("select")
+          val z = new LiveSelectZipper[ErrorHandler.Id, JsoupElement](
+            DomZipperBase.Layers init Layer("select", "", JsoupElement(el)),
+            _.latest.dom)
+          (z, queries)
+        }
+
+        "baseEmptyDoesNotFallback" - {
+          val (z, queries) = mkLive("<select><option>A</option><option>B</option></select>", None)
+          assertEq(z.selectedOptionText, None)
+          assertEq(queries.toVector, Vector("option:checked"))
+        }
+
+        "baseLiveSelection" - {
+          val (z, queries) = mkLive("<select><option selected>A</option><option id='b'>B</option></select>", Some("#b"))
+          assertEq(z.selectedOptionText, Some("B"))
+          assertEq(queries.toVector, Vector("option:checked"))
+        }
+
+        "slowOnlyUsesOptionChecked" - {
+          implicit val eh: ErrorHandler[ErrorHandler.Id] = ErrorHandler.Throw
+          val (z, queries) = mkLive("<select><option selected>A</option><option id='b'>B</option></select>", Some("#b"))
+          val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, LiveSelectZipper, JsoupElement, JsoupElement](z)
+          assertEq(slow.selectedOptionText, Some("B"))
+          assertEq(queries.toVector, Vector("option:checked"))
+        }
+
+        "slowOnlyEmptyDoesNotFallback" - {
+          implicit val eh: ErrorHandler[ErrorHandler.Id] = ErrorHandler.Throw
+          val (z, queries) = mkLive("<select><option>A</option><option>B</option></select>", None)
+          val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, LiveSelectZipper, JsoupElement, JsoupElement](z)
+          assertEq(slow.selectedOptionText, None)
+          assertEq(queries.toVector, Vector("option:checked"))
+        }
+      }
     }
 
     "findSelfOrChildWithAttribute" - {

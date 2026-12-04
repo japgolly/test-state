@@ -115,15 +115,19 @@ trait DomZipperBase[F[_], Dom, A, Self[G[_], B] <: DomZipperBase[G, Dom, B, Self
   override def selectedOption: F[DomCollection[Self, F, Option, Dom, A]] =
     tagName.toUpperCase match {
       case "SELECT" =>
-        val sel = if (isCapable(DomZipper.Capability.Selected)) "option:checked" else "option[selected]"
-        val results = runCssQuery(sel)
-        val selected =
-          if (results.isEmpty && getAttribute("multiple").isEmpty) {
-            val all = runCssQuery("option")
-            if (all.nonEmpty) Vector(all.head) else Vector.empty
-          } else
-            results
-        F pass newDomCollection(sel, selected, F.C01)
+        if (isCapable(DomZipper.Capability.Selected))
+          F pass collect01("option:checked")
+        else {
+          val sel = "option[selected]"
+          val results = runCssQuery(sel)
+          val selected =
+            if (results.isEmpty && selectHasDefaultOption) {
+              val all = runCssQuery("option:not([disabled])")
+              if (all.nonEmpty) Vector(all.head) else Vector.empty
+            } else
+              results
+          F pass newDomCollection(sel, selected, F.C01)
+        }
       case x =>
         F fail enrichErr(s"<$x> is not a <SELECT>")
     }

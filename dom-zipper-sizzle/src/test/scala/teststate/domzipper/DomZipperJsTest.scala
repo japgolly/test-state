@@ -99,9 +99,35 @@ object DomZipperJsTest extends TestSuite {
     }
 
     "selectedOption" - {
+      def mkSelect(html: String): (dom.html.Select, DomZipperJs) = {
+        val div = dom.document.createElement("div")
+        div.innerHTML = html
+        val sel = div.firstElementChild.asInstanceOf[dom.html.Select]
+        (sel, DomZipperJs(sel))
+      }
+
       "nonSelect" - assertEq($.failToOption.selectedOption.map(_ => ()), None)
       "some" - assertEq($("select", 1 of 2).selectedOptionText, Some("Saab"))
       "default" - assertEq($("select", 2 of 2).selectedOptionText, Some("A"))
+      "noSelection" - {
+        val (sel, z) = mkSelect("<select><option>A</option><option>B</option></select>")
+        sel.selectedIndex = -1
+        assertEq(z.selectedOptionText, None)
+      }
+      "sizeGt1NoSelected" - {
+        val (_, z) = mkSelect("""<select size="3"><option>A</option><option>B</option></select>""")
+        assertEq(z.selectedOptionText, None)
+      }
+      "allDisabled" - {
+        val (_, z) = mkSelect("<select><option disabled>A</option><option disabled>B</option></select>")
+        assertEq(z.selectedOptionText, None)
+      }
+      "slowOnlyLive" - {
+        val (sel, z) = mkSelect("<select><option selected>A</option><option>B</option></select>")
+        sel.selectedIndex = 1
+        val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, DomZipperJsF, dom.Element, dom.Element](z)(ErrorHandler.Throw)
+        assertEq(slow.selectedOptionText, Some("B"))
+      }
     }
 
     "findSelfOrChildWithAttribute" - {

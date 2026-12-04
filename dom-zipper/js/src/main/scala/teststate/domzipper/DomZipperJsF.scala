@@ -70,6 +70,7 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
 
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
+       | DomZipper.Capability.Disabled
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
        => true

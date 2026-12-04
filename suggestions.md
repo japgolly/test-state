@@ -6,41 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 16. `DomZipper.selectedOption` ignores `isCapable(Selected)` (breaking `.slowOnly()`), and `DomZipperBase.selectedOption` wrongly runs the first-option fallback on live backends and ignores `size > 1` / `disabled` on static backends
-- **Location:** `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZipper.scala:189-210`, `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZipperBase.scala:115-129`, and `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZippersFastAndSlow.scala:121-125`
-- **Current Code:**
-```scala
-// DomZipper.scala:189-192
-  def selectedOption: F[DomCollection[Self, F, Option, Dom, A]] =
-    tagName.toUpperCase match {
-      case "SELECT" =>
-        val c = collect01("option[selected]")
-
-// DomZipperBase.scala:115-129
-  override def selectedOption: F[DomCollection[Self, F, Option, Dom, A]] =
-    tagName.toUpperCase match {
-      case "SELECT" =>
-        val sel = if (isCapable(DomZipper.Capability.Selected)) "option:checked" else "option[selected]"
-        val results = runCssQuery(sel)
-        val selected =
-          if (results.isEmpty && getAttribute("multiple").isEmpty) {
-            val all = runCssQuery("option")
-            if (all.nonEmpty) Vector(all.head) else Vector.empty
-          } else
-            results
-        F pass newDomCollection(sel, selected, F.C01)
-      case x =>
-        F fail enrichErr(s"<$x> is not a <SELECT>")
-    }
-```
-- **Issue:**
-  1. `DomZippersFastAndSlow` extends `DomZipperBase.Store` (which extends `DomZipper`, not `DomZipperBase`). Calling `FastDomZipperSelenium.html(driver).slowOnly()` puts `DomZipperSeleniumF` (`isCapable(Selected) == true`) in `fast`, so `DomZippersFastAndSlow.selectedOption` hits `super.selectedOption` -> `DomZipper.selectedOption`, which hardcodes `"option[selected]"` and reads the stale HTML attribute instead of live selection!
-  2. When `isCapable(Selected)` is `true` (`DomZipperJs`, `DomZipperSelenium`), the browser's `"option:checked"` selector already implements HTML's default selection of the first non-disabled option. `"option:checked"` returns empty only when genuinely nothing is selected (e.g., `selectedIndex = -1`, `<select size="3">`, `<select multiple>`, or all options `disabled`). Running the fallback in `DomZipperBase.selectedOption` falsely reports the first option as selected **and** costs 2 wasted WebDriver round-trips in Selenium.
-  3. When `isCapable(Selected)` is `false` (`DomZipperJsoup`), HTML5 specifies no default selection when `size > 1`, and skips disabled options (`option:not([disabled])`).
-- **Proposed Change:** In both `DomZipper.selectedOption` and `DomZipperBase.selectedOption`, return `F pass collect01("option:checked")` directly when `isCapable(DomZipper.Capability.Selected)` is `true`; otherwise query `"option[selected]"` and only fall back to the first `"option:not([disabled])"` when `results.isEmpty && getAttribute("multiple").isEmpty && getAttribute("size").forall(_.toIntOption.forall(_ <= 1))`.
-
----
-
 ### 17. `DomZippersFastAndSlow.selectedOption` silently returns `None` on fast/slow desync, wastes allocations, and re-queries Selenium on `.dom()`
 - **Location:** `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZippersFastAndSlow.scala:126-147`
 - **Current Code:**

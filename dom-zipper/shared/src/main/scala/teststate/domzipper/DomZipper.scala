@@ -192,26 +192,34 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
       case Some(_) => F pass Some(self)
     }
 
+  private[domzipper] def selectHasDefaultOption: Boolean =
+    getAttribute("multiple").isEmpty &&
+      getAttribute("size").forall(_.trim.toIntOption.forall(_ <= 1))
+
   /** The currently selected option in a &lt;select&gt; dropdown. */
   def selectedOption: F[DomCollection[Self, F, Option, Dom, A]] =
     tagName.toUpperCase match {
       case "SELECT" =>
-        val c = collect01("option[selected]")
-        val c2 =
-          if (c.isEmpty && getAttribute("multiple").isEmpty) {
-            val all = collect0n("option")
-            if (all.isEmpty)
+        if (isCapable(DomZipper.Capability.Selected))
+          F pass collect01("option:checked")
+        else {
+          val c = collect01("option[selected]")
+          val c2 =
+            if (c.isEmpty && selectHasDefaultOption) {
+              val all = collect0n("option:not([disabled])")
+              if (all.isEmpty)
+                c
+              else
+                new DomCollection[Self, F, Option, Dom, A](
+                  all.enrichErr,
+                  all.rawResults.take(1),
+                  None,
+                  F.C01
+                )
+            } else
               c
-            else
-              new DomCollection[Self, F, Option, Dom, A](
-                all.enrichErr,
-                all.rawResults.take(1),
-                None,
-                F.C01
-              )
-          } else
-            c
-        F pass c2
+          F pass c2
+        }
       case x =>
         F fail enrichErr(s"<$x> is not a <SELECT>")
     }
