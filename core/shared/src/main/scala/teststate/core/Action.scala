@@ -131,9 +131,9 @@ object Action {
   implicit def actionInnerInstanceConditional[F[_], R, O, S, E]: Conditional[Inner[F, R, O, S, E], ROS[R, O, S]] =
     Conditional((m, f) => m match {
       case a: Single [F, R, O, S, E] => a.copy(run = a.run when f)
-      case a: Group  [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
+      case a: Group  [F, R, O, S, E] => a.copy(cond = Group.Cond.when(f) |+| a.cond)
       case a: SubTest[F, R, O, S, E] => a.copy(cond = Group.Cond.when(f) |+| a.cond)
-      case a: Loop   [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
+      case a: Loop   [F, R, O, S, E] => a.copy(cond = Group.Cond.when(f) |+| a.cond)
     })
 
   implicit def actionOuterInstanceConditional[F[_], R, O, S, E]: Conditional[Outer[F, R, O, S, E], ROS[R, O, S]] =

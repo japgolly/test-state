@@ -941,20 +941,20 @@ object RunnerLoopTest extends TestSuite {
       }
 
       "multipleWhenShortCircuit" - {
-        var secondCalled = false
+        var innerCalled = false
         var loopFnCalled = false
         val dsl = Dsl[Unit, Unit, Unit]
         val loop = dsl.loop("ShortCircuit") { _ =>
           loopFnCalled = true
           dsl.loop.break
-        }.when(_ => false).when { _ =>
-          secondCalled = true
+        }.when { _ =>
+          innerCalled = true
           true
-        }
+        }.when(_ => false)
         val r = Plan.action(loop).withoutObserver.withoutState.withoutRef.run()
         assertEq(r.result, Result.Skip)
         assertEq(loopFnCalled, false)
-        assertEq(secondCalled, false)
+        assertEq(innerCalled, false)
       }
     }
 

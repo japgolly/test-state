@@ -275,22 +275,80 @@ object RunnerTest extends TestSuite {
       "groupConditionShortCircuit" - {
         var ran1 = false
         var ran2 = false
-        var nextCondEvaluated = false
+        var innerCondEvaluated = false
         val dsl = Dsl[Unit, Unit, Int]
         val a1 = dsl.action("A1")(_ => ran1 = true)
         val a2 = dsl.action("A2")(_ => ran2 = true)
         val g = (a1 >> a2).group("G")
-          .when(_ => false)
           .when(_ => {
-            nextCondEvaluated = true
+            innerCondEvaluated = true
             true
           })
+          .when(_ => false)
         val h = Plan.action(g).withoutObserver.withInitialState(0).withoutRef.run()
         assertEq(h.failure, None)
         assertEq(ran1, false)
         assertEq(ran2, false)
-        assertEq(nextCondEvaluated, false)
+        assertEq(innerCondEvaluated, false)
         assertEq(h.history.result, Result.Skip)
+      }
+
+      "groupConditionOuterFirst" - {
+        "pmapRGuardedByWhen" - {
+          val d = Dsl[Int, Unit, Unit]
+          var calls = 0
+          val act = d.action("Inc")(_ => calls += 1).times(2)
+            .pmapR[Option[Int]](_.toRight("missing"))
+            .when(_.ref.isDefined)
+
+          val rNone = Plan.action(act).withoutObserver.withoutState.withRef(None).run()
+          assertEq(rNone.failure, None)
+          assertEq(rNone.result, Result.Skip)
+          assertEq(calls, 0)
+
+          val rSome = Plan.action(act).withoutObserver.withoutState.withRef(Some(1)).run()
+          assertEq(rSome.failure, None)
+          assertEq(rSome.result, Result.Pass)
+          assertEq(calls, 2)
+        }
+
+        "pmapRSkip" - {
+          val d = Dsl[Int, Unit, Unit]
+          val act = d.action("Inc")(_ => ()).times(2)
+            .pmapR[Unit](_ => Left("err"))
+            .skip
+          val r = Plan.action(act).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r.failure, None)
+          assertEq(r.result, Result.Skip)
+        }
+
+        "whenBoomThenSkip" - {
+          val d = Dsl[Unit, Unit, Unit]
+          val g = (d.action("A1")(_ => ()) >> d.action("A2")(_ => ())).group("G")
+            .when(_ => sys.error("boom"))
+            .skip
+          val r = Plan.action(g).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r.failure, None)
+          assertEq(r.result, Result.Skip)
+        }
+
+        "loopPmapRAndWhenSkip" - {
+          val d = Dsl[Int, Unit, Unit]
+          val l1 = d.loop("L1")(_ => d.loop.break)
+            .pmapR[Unit](_ => Left("err"))
+            .skip
+          val r1 = Plan.action(l1).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r1.failure, None)
+          assertEq(r1.result, Result.Skip)
+
+          val d2 = Dsl[Unit, Unit, Unit]
+          val l2 = d2.loop("L2")(_ => d2.loop.break)
+            .when(_ => sys.error("boom"))
+            .skip
+          val r2 = Plan.action(l2).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r2.failure, None)
+          assertEq(r2.result, Result.Skip)
+        }
       }
 
       "groupPostObservation" - {

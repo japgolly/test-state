@@ -6,25 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 10. `Action.actionInnerInstanceConditional` orders `Group` conditions inner-before-outer, causing `group.pmapR(f).when(guard)` and `group.pmapR(f).skip` to fail instead of skipping
-- **Location:** `core/shared/src/main/scala/teststate/core/Action.scala:122-127`
-- **Current Code:**
-```scala
-  implicit def actionInnerInstanceConditional[F[_], R, O, S, E]: Conditional[Inner[F, R, O, S, E], ROS[R, O, S]] =
-    Conditional((m, f) => m match {
-      case a: Single [F, R, O, S, E] => a.copy(run = a.run when f)
-      case a: Group  [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
-      case a: SubTest[F, R, O, S, E] => a.copy(action = a.action when f)
-    })
-```
-- **Issue:** On `Single`, `Point`, and `DeltaA`, `x.when(c1).when(c2)` checks the outer guard `c2` first (guarding `c1` and any prior `pmapR`/`pmapO`). On `Group` (including `.group(...)`, `.times(n)`, and multi-action `+>`), `a.cond |+| Group.Cond.when(f)` runs the **inner** `a.cond` first:
-  - `a.times(2).pmapR[Top](expectNum).when(_.state.t == Type.Num)` fails on `Type.Txt` with `"Expected Num, got Txt."` instead of skipping.
-  - `a.times(2).pmapR[Top](_ => Left("err")).skip` fails with `"err"` instead of skipping.
-  - `(a1 >> a2).group("G").when(_ => sys.error("boom")).skip` throws instead of skipping.
-- **Proposed Change:** Change line 125 to `Group.Cond.when(f) |+| a.cond` (and use the same outer-first order for `SubTest` in #9). Update `RunnerTest.scala:275-294` (`groupConditionShortCircuit`) to place the short-circuiting `.when(_ => false)` guard second/outer (while `ActionTest.groupCond.shortCircuit` continues verifying `Cond.|+|` left-to-right short-circuiting directly).
-
----
-
 ### 11. `ActionOps.addCheck` on `CoProduct` (`chooseAction`) and 1-element `Product` distributes checks onto each individual inner action and drops checks on empty choices
 - **Location:** `core/shared/src/main/scala/teststate/core/ActionOps.scala:399-405`
 - **Current Code:**
