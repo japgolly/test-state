@@ -93,6 +93,7 @@ object TestState {
     Project("JVM", file(".rootJVM"))
       .configure(commonSettings.jvm, preventPublication)
       .aggregate(
+        benchmark,
         coreJVM,
         domZipperJsoup,
         domZipperJVM,
@@ -323,4 +324,11 @@ object TestState {
       )
     )
 
+  lazy val benchmark = project
+    .in(file("benchmark"))
+    .configure(commonSettings.jvm, preventPublication)
+    .dependsOn(examplesJVM % "compile->test")
+    .settings(
+      moduleName := "benchmark",
+    )
 }
