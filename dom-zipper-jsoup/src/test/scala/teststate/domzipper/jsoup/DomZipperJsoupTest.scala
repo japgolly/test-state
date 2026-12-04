@@ -65,6 +65,54 @@ object DomZipperJsoupTest extends TestSuite {
   def nameInputHtml = """<input type="text" id="name" name="user_name" value="Bob Loblaw" class=" a b  c ">"""
   def checkboxes = $.collect0n("input[type=checkbox]")
 
+  private final class ProbeZipper[F[_], A](
+    override protected val layers: DomZipperBase.Layers[JsoupElement],
+    override protected val peek: DomZipperBase.Layers[JsoupElement] => A,
+    capableSelected: Boolean
+  )(implicit
+    override protected val $: DomZipper.CssSelEngine[JsoupElement, JsoupElement],
+    override protected[domzipper] val htmlScrub: HtmlScrub,
+    override protected val F: ErrorHandler[F]
+  ) extends DomZipperBase.WithStore[F, JsoupElement, A, ProbeZipper] {
+    override protected def newStore[B](pos: Pos, peek: Peek[B]) = new ProbeZipper(pos, peek, capableSelected)
+    override def isCapable(c: DomZipper.Capability) = capableSelected && c == DomZipper.Capability.Selected
+    override def unmap = new ProbeZipper(layers, _.latest.dom, capableSelected)
+    override protected def self = this
+    override protected def copySelf[G[_]](h: HtmlScrub, g: ErrorHandler[G]) = new ProbeZipper(layers, peek, capableSelected)($, h, g)
+    override protected def rawChildren: CssSelResult[JsoupElement] = dom.children
+    override protected def rawChildren(sel: String): CssSelResult[JsoupElement] = dom.selectChildren(sel)
+    override protected def _parent: F[JsoupElement] = F.option(dom.parent, enrichErr("No parent"))
+    override def matches(sel: String): F[Boolean] = F pass dom.matches(sel)
+    override def getAttribute(name: String): Option[String] = dom.attr(name)
+    override protected[domzipper] def _outerHTML = dom.outerHtml
+    override protected[domzipper] def _innerHTML = dom.innerHtml
+    override def innerText: String = dom.innerText
+    override def value: F[String] = F pass dom.underlying.`val`()
+    override def checked: F[Boolean] = F pass dom.isSelected
+    override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
+    override def classes: Set[String] = dom.classNames
+    override def tagName = dom.getTagName
+  }
+
+  private def mkProbeSelect[F[_]](html: String, capableSelected: Boolean, liveSel: Option[String])
+                                 (implicit eh: ErrorHandler[F]): (ProbeZipper[F, JsoupElement], ListBuffer[String]) = {
+    val queries = ListBuffer.empty[String]
+    implicit val eng: DomZipper.CssSelEngine[JsoupElement, JsoupElement] =
+      DomZipper.CssSelEngine { (css, parent) =>
+        queries += css
+        if (css == "option:checked")
+          liveSel.fold(Vector.empty[JsoupElement])(s => parent.select(s))
+        else
+          parent.select(css)
+      }
+    val el = Jsoup.parse(s"<html>$html</html>").selectFirst("select")
+    val z = new ProbeZipper[F, JsoupElement](
+      DomZipperBase.Layers init Layer("select", "", JsoupElement(el)),
+      _.latest.dom,
+      capableSelected)
+    (z, queries)
+  }
+
   override def tests = Tests {
 
     "outerHTML" - assertEq(name.outerHTML, nameInputHtml)
@@ -138,76 +186,30 @@ object DomZipperJsoupTest extends TestSuite {
       "empty" - assertEq(parseSelect("<select></select>").selectedOptionText, None)
 
       "capableBackend" - {
-        final class LiveSelectZipper[F[_], A](
-          override protected val layers: DomZipperBase.Layers[JsoupElement],
-          override protected val peek: DomZipperBase.Layers[JsoupElement] => A
-        )(implicit
-          override protected val $: DomZipper.CssSelEngine[JsoupElement, JsoupElement],
-          override protected[domzipper] val htmlScrub: HtmlScrub,
-          override protected val F: ErrorHandler[F]
-        ) extends DomZipperBase.WithStore[F, JsoupElement, A, LiveSelectZipper] {
-          override protected def newStore[B](pos: Pos, peek: Peek[B]) = new LiveSelectZipper(pos, peek)
-          override def isCapable(c: DomZipper.Capability) = c == DomZipper.Capability.Selected
-          override def unmap = new LiveSelectZipper(layers, _.latest.dom)
-          override protected def self = this
-          override protected def copySelf[G[_]](h: HtmlScrub, g: ErrorHandler[G]) = new LiveSelectZipper(layers, peek)($, h, g)
-          override protected def rawChildren: CssSelResult[JsoupElement] = dom.children
-          override protected def rawChildren(sel: String): CssSelResult[JsoupElement] = dom.selectChildren(sel)
-          override protected def _parent: F[JsoupElement] = F.option(dom.parent, enrichErr("No parent"))
-          override def matches(sel: String): F[Boolean] = F pass dom.matches(sel)
-          override def getAttribute(name: String): Option[String] = dom.attr(name)
-          override protected[domzipper] def _outerHTML = dom.outerHtml
-          override protected[domzipper] def _innerHTML = dom.innerHtml
-          override def innerText: String = dom.innerText
-          override def value: F[String] = F pass dom.underlying.`val`()
-          override def checked: F[Boolean] = F pass dom.isSelected
-          override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
-          override def classes: Set[String] = dom.classNames
-          override def tagName = dom.getTagName
-        }
-
-        def mkLive(html: String, liveSel: Option[String]): (LiveSelectZipper[ErrorHandler.Id, JsoupElement], ListBuffer[String]) = {
-          val queries = ListBuffer.empty[String]
-          implicit val eng: DomZipper.CssSelEngine[JsoupElement, JsoupElement] =
-            DomZipper.CssSelEngine { (css, parent) =>
-              queries += css
-              if (css == "option:checked")
-                liveSel.fold(Vector.empty[JsoupElement])(s => parent.select(s))
-              else
-                parent.select(css)
-            }
-          implicit val eh: ErrorHandler[ErrorHandler.Id] = ErrorHandler.Throw
-          val el = Jsoup.parse(s"<html>$html</html>").selectFirst("select")
-          val z = new LiveSelectZipper[ErrorHandler.Id, JsoupElement](
-            DomZipperBase.Layers init Layer("select", "", JsoupElement(el)),
-            _.latest.dom)
-          (z, queries)
-        }
+        implicit val eh: ErrorHandler[ErrorHandler.Id] = ErrorHandler.Throw
 
         "baseEmptyDoesNotFallback" - {
-          val (z, queries) = mkLive("<select><option>A</option><option>B</option></select>", None)
+          val (z, queries) = mkProbeSelect[ErrorHandler.Id]("<select><option>A</option><option>B</option></select>", true, None)
           assertEq(z.selectedOptionText, None)
           assertEq(queries.toVector, Vector("option:checked"))
         }
 
         "baseLiveSelection" - {
-          val (z, queries) = mkLive("<select><option selected>A</option><option id='b'>B</option></select>", Some("#b"))
+          val (z, queries) = mkProbeSelect[ErrorHandler.Id]("<select><option selected>A</option><option id='b'>B</option></select>", true, Some("#b"))
           assertEq(z.selectedOptionText, Some("B"))
           assertEq(queries.toVector, Vector("option:checked"))
         }
 
         "slowOnlyUsesOptionChecked" - {
-          implicit val eh: ErrorHandler[ErrorHandler.Id] = ErrorHandler.Throw
-          val (z, queries) = mkLive("<select><option selected>A</option><option id='b'>B</option></select>", Some("#b"))
-          val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, LiveSelectZipper, JsoupElement, JsoupElement](z)
+          val (z, queries) = mkProbeSelect[ErrorHandler.Id]("<select><option selected>A</option><option id='b'>B</option></select>", true, Some("#b"))
+          val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, ProbeZipper, JsoupElement, JsoupElement](z)
           assertEq(slow.selectedOptionText, Some("B"))
           assertEq(queries.toVector, Vector("option:checked"))
         }
 
         "slowOnlyEmptyDoesNotFallback" - {
-          implicit val eh: ErrorHandler[ErrorHandler.Id] = ErrorHandler.Throw
-          val (z, queries) = mkLive("<select><option>A</option><option>B</option></select>", None)
-          val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, LiveSelectZipper, JsoupElement, JsoupElement](z)
+          val (z, queries) = mkProbeSelect[ErrorHandler.Id]("<select><option>A</option><option>B</option></select>", true, None)
+          val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, ProbeZipper, JsoupElement, JsoupElement](z)
           assertEq(slow.selectedOptionText, None)
           assertEq(queries.toVector, Vector("option:checked"))
         }
@@ -375,6 +377,65 @@ object DomZipperJsoupTest extends TestSuite {
         val res = both.collect01("button").collect0n.zippers
         assert(res.isLeft)
         assertContains(res.left.getOrElse(""), "Expected [0,1] results, not 2.")
+      }
+    }
+
+    "fastAndSlowSelectedOption" - {
+      type E[A] = Either[String, A]
+      implicit def errorHandler: ErrorHandler[E] = ErrorHandler.ReturnEither
+
+      "desyncOptionAddedAndSelected" - {
+        val html = "<select><option>A</option><option>B</option></select>"
+        val doc = Jsoup.parse(html)
+        val slow = DomZipperJsoup.failToEither(doc)
+        val fast = DomZipperJsoup.failToEither.parseHtml(slow.outerHTML)
+        val both = DomZippersFastAndSlow[E, DomZipperJsoupF, JsoupElement, JsoupElement, DomZipperJsoupF, JsoupElement, JsoupElement](fast, slow)
+        doc.selectFirst("select").append("<option selected>C</option>")
+        val res = both("select").flatMap(_.selectedOption)
+        assert(res.isLeft)
+        assertContains(res.left.getOrElse(""), "Inconsistency detected")
+      }
+
+      "desyncNonEqualExtract" - {
+        val html = "<select><option>A</option><option selected>B</option></select>"
+        val doc = Jsoup.parse(html)
+        val slow = DomZipperJsoup.failToEither(doc).map(e => () => e)
+        val fast = DomZipperJsoup.failToEither.parseHtml(slow.outerHTML)
+        val both = DomZippersFastAndSlow[E, DomZipperJsoupF, JsoupElement, JsoupElement, DomZipperJsoupF, JsoupElement, () => JsoupElement](fast, slow)
+        val res = both("select").flatMap(_.selectedOption)
+        assert(res.isLeft)
+        assertContains(res.left.getOrElse(""), "Inconsistency detected")
+      }
+
+      "noRedundantSlowQueryOnDom" - {
+        val html = "<select><option selected>A</option><option id='b'>B</option></select>"
+        val (fast, fastQueries) = mkProbeSelect[E](html, capableSelected = false, liveSel = None)
+        val (slow, slowQueries) = mkProbeSelect[E](html, capableSelected = true, liveSel = Some("#b"))
+        val both = DomZippersFastAndSlow[E, ProbeZipper, JsoupElement, JsoupElement, ProbeZipper, JsoupElement, JsoupElement](fast, slow)
+
+        val Right(col) = both.selectedOption
+        val Right(Some(opt)) = col.zippers
+        assertEq(opt.innerText, "B")
+        assertEq(fastQueries.toVector, Vector("option"))
+        assertEq(slowQueries.toVector, Vector("option:checked", "option"))
+
+        slowQueries.clear()
+        val Right(domEl) = opt.dom()
+        assertEq(domEl.innerText, "B")
+        assertEq(slowQueries.toVector, Vector.empty[String])
+      }
+
+      "noneDoesNotQueryFast" - {
+        val html = "<select><option>A</option><option>B</option></select>"
+        val (fast, fastQueries) = mkProbeSelect[E](html, capableSelected = false, liveSel = None)
+        val (slow, slowQueries) = mkProbeSelect[E](html, capableSelected = true, liveSel = None)
+        val both = DomZippersFastAndSlow[E, ProbeZipper, JsoupElement, JsoupElement, ProbeZipper, JsoupElement, JsoupElement](fast, slow)
+
+        val Right(col) = both.selectedOption
+        val Right(opt) = col.zippers
+        assertEq(opt.map(_.innerText), None)
+        assertEq(fastQueries.toVector, Vector.empty[String])
+        assertEq(slowQueries.toVector, Vector("option:checked"))
       }
     }
 

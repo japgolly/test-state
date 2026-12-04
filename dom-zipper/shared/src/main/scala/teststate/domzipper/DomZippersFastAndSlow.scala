@@ -130,23 +130,31 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
         if (fast.isCapable(DomZipper.Capability.Selected))
           super.selectedOption
         else {
-          val optionsBoth = collect0n("option")
+          type Res = DomCollection[({ type L[X[_], Y] = DomZippersFastAndSlow[X, Dom, Y] })#L, F, Option, Dom, A]
           F.flatMap(slow()) { s =>
             F.flatMap(s.selectedOption) { selCol =>
-              F.map(selCol.zippers) { selOpt =>
-                val idx = selOpt match {
-                  case Some(sel) =>
-                    val allSlow = s.collect0n("option").rawResults
-                    allSlow.indexWhere(_.extract == sel.extract)
-                  case None =>
-                    -1
-                }
-                new DomCollection[({ type L[X[_], Y] = DomZippersFastAndSlow[X, Dom, Y] })#L, F, Option, Dom, A](
-                  enrichErr  = optionsBoth.enrichErr,
-                  rawResults = if (idx >= 0 && optionsBoth.rawResults.isDefinedAt(idx)) Vector(optionsBoth.rawResults(idx)) else Vector.empty,
-                  filterFn   = None,
-                  C          = F.C01
-                )
+              F.flatMap(selCol.zippers) {
+                case Some(sel) =>
+                  val allSlow = s.collect0n("option").rawResults
+                  val idx = allSlow.indexWhere(_.extract == sel.extract)
+                  val fastCol = fast.collect0n("option")
+                  if (idx >= 0 && fastCol.rawResults.isDefinedAt(idx)) {
+                    val pair = FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](fastCol.rawResults(idx), () => F.pass(sel), isCapableFn).toDomZipper(peek)
+                    F.pass[Res](new DomCollection[({ type L[X[_], Y] = DomZippersFastAndSlow[X, Dom, Y] })#L, F, Option, Dom, A](
+                      enrichErr  = fastCol.enrichErr,
+                      rawResults = Vector(pair),
+                      filterFn   = None,
+                      C          = F.C01
+                    ))
+                  } else
+                    F.fail[Res](enrichErr(s"Inconsistency detected: selected option not found in fast DOM (index $idx, fast has ${fastCol.rawResults.length} options)."))
+                case None =>
+                  F.pass[Res](new DomCollection[({ type L[X[_], Y] = DomZippersFastAndSlow[X, Dom, Y] })#L, F, Option, Dom, A](
+                    enrichErr  = e => enrichErr(s"Query failed: [option:checked]. $e"),
+                    rawResults = Vector.empty,
+                    filterFn   = None,
+                    C          = F.C01
+                  ))
               }
             }
           }
