@@ -3,12 +3,12 @@ package teststate.selenium
 import cats.instances.int._
 import cats.instances.string._
 import java.time.Instant
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.{CountDownLatch, TimeUnit}
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
+import java.util.concurrent.{CountDownLatch, ForkJoinPool, ForkJoinWorkerThread, TimeUnit}
 import scala.collection.mutable.ListBuffer
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
-import scala.concurrent.{Await, ExecutionContext, Future, Promise, blocking}
+import scala.concurrent.{Await, BlockContext, CanAwait, ExecutionContext, Future, Promise, blocking}
 import teststate.data._
 import teststate.selenium.TestUtil._
 import teststate.typeclass.{ErrorHandler, ExecutionModel}
@@ -862,6 +862,165 @@ object MutexTest extends TestSuite {
           assertEq(retries, 15000)
         }
         assert(canAcquireFromAnotherThread(m))
+      }
+
+      "cancelAfterAcquireReleasesLock" - {
+        final class Cancelable[A](val run: AtomicBoolean => Option[A])
+
+        implicit val cancelableEm: ExecutionModel[Cancelable] = new ExecutionModel[Cancelable] {
+          override def point[A](a: => A): Cancelable[A] =
+            new Cancelable(_ => Some(a))
+          override def pure[A](a: A): Cancelable[A] =
+            new Cancelable(_ => Some(a))
+          override def map[A, B](fa: Cancelable[A])(f: A => B): Cancelable[B] =
+            new Cancelable(canceled => fa.run(canceled).flatMap(a => if (canceled.get()) None else Some(f(a))))
+          override def flatMap[A, B](fa: Cancelable[A])(f: A => Cancelable[B]): Cancelable[B] =
+            new Cancelable(canceled => fa.run(canceled).flatMap(a => if (canceled.get()) None else f(a).run(canceled)))
+          override def tailrec[A, B](a: A)(rec: A => Cancelable[A Or B]): Cancelable[B] =
+            new Cancelable(canceled => {
+              var cur: Option[A Or B] = Some(Left(a))
+              var done: Option[B] = null
+              while (done eq null) {
+                cur match {
+                  case None =>
+                    done = None
+                  case Some(Right(b)) =>
+                    done = Some(b)
+                  case Some(Left(next)) =>
+                    if (canceled.get())
+                      done = None
+                    else
+                      cur = rec(next).run(canceled)
+                }
+              }
+              done
+            })
+          override def tailrecA[A](a: A)(stop: A => Boolean)(rec: A => Cancelable[A]): Cancelable[A] =
+            throw new UnsupportedOperationException
+          override def recover[E, A](f: => Cancelable[Failure[E] Or A])(implicit attempt: ErrorHandler[E]): Cancelable[Failure[E] Or A] =
+            throw new UnsupportedOperationException
+          override def now: Cancelable[Instant] =
+            point(Instant.now())
+          override def schedule[A](task: => Cancelable[A], startAt: Instant): Cancelable[A] =
+            new Cancelable(canceled => if (canceled.get()) None else task.run(canceled))
+          override def doFinally[A, B](main: => Cancelable[A], last: => Cancelable[B]): Cancelable[A] =
+            new Cancelable(canceled => {
+              try main.run(canceled)
+              finally {
+                last.run(new AtomicBoolean(false))
+                ()
+              }
+            })
+        }
+
+        val m = Mutex()
+        val canceled = new AtomicBoolean(false)
+        val maRan = new AtomicBoolean(false)
+        val effect = m.monadic[Cancelable, Int](
+          new Cancelable(_ => { maRan.set(true); Some(42) }),
+          2.seconds,
+          5.millis
+        )
+
+        withHeldLock(m) { unlockHolder =>
+          val waiterStarted = new CountDownLatch(1)
+          withThread {
+            waiterStarted.countDown()
+            effect.run(canceled)
+          } { waiter =>
+            assert(waiterStarted.await(2, TimeUnit.SECONDS))
+            awaitThreadWaiting(waiter.thread)
+            canceled.set(true)
+            unlockHolder()
+
+            assert(waiter.result().isEmpty)
+            assert(!maRan.get())
+          }
+        }
+
+        // Mutex must not be leaked after cancellation right after acquisition
+        assert(canAcquireFromAnotherThread(m))
+
+        // Reusable effect must also succeed on a fresh non-canceled run
+        assertEq(effect.run(new AtomicBoolean(false)).getOrElse(-1), 42)
+        assert(maRan.get())
+        assert(canAcquireFromAnotherThread(m))
+      }
+
+      "doesNotStarveForkJoinPool" - {
+        val threadFactory = new ForkJoinPool.ForkJoinWorkerThreadFactory {
+          override def newThread(pool: ForkJoinPool): ForkJoinWorkerThread =
+            new ForkJoinWorkerThread(pool) with BlockContext {
+              override def blockOn[T](thunk: => T)(implicit permission: CanAwait): T = {
+                var result: T = null.asInstanceOf[T]
+                ForkJoinPool.managedBlock(new ForkJoinPool.ManagedBlocker {
+                  private var done = false
+                  override def block(): Boolean = {
+                    result = thunk
+                    done = true
+                    true
+                  }
+                  override def isReleasable: Boolean = done
+                })
+                result
+              }
+            }
+        }
+
+        val pool = new ForkJoinPool(2, threadFactory, null, false)
+        val ec: ExecutionContext = ExecutionContext.fromExecutorService(pool)
+        implicit val em: ExecutionModel[Future] = ExecutionModel.scalaFuture(ec)
+        val m = Mutex()
+        val release = Promise[Int]()
+
+        try {
+          val acquired = new CountDownLatch(1)
+          val f1 = m.monadic({
+            acquired.countDown()
+            release.future
+          }, Duration.Inf, 5.millis)
+          assert(acquired.await(2, TimeUnit.SECONDS))
+
+          // Launch more waiters than pool parallelism (2); without `blocking`, all workers block
+          // in `semaphore.acquire()` and starve f1's `doFinally` unlock.
+          val waiters = Vector.tabulate(4)(i => m.monadic(Future(i + 2)(ec), Duration.Inf, 5.millis))
+          Thread.sleep(50)
+          release.trySuccess(1)
+
+          val results = Await.result(Future.sequence(f1 +: waiters), 2.seconds)
+          assertEq(results.sum, 15)
+          assert(canAcquireFromAnotherThread(m))
+        } finally {
+          release.trySuccess(1)
+          pool.shutdownNow()
+          assert(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+      }
+
+      "nonFiniteNonPositiveWaitDoesNotInfiniteLoop" - {
+        def check(wait: Duration): Unit = {
+          val m = Mutex()
+          var retries = 0
+          implicit val em: ExecutionModel[Id] = customIdEm(Instant.now(), { _ =>
+            retries += 1
+            if (retries > 5)
+              throw new java.lang.AssertionError(s"Infinite retry loop on unlocked mutex for wait=$wait")
+          })
+          val res = m.monadic[Id, Int](42, wait, 5.millis)
+          assertEq(res, 42)
+          assertEq(retries, 0)
+          assert(canAcquireFromAnotherThread(m))
+
+          val futRes = Await.result(
+            m.monadic(Future.successful(43), wait, 5.millis)(ExecutionModel.scalaFuture),
+            1.second
+          )
+          assertEq(futRes, 43)
+          assert(canAcquireFromAnotherThread(m))
+        }
+
+        "minusInf" - check(Duration.MinusInf)
+        "undefined" - check(Duration.Undefined)
       }
     }
 

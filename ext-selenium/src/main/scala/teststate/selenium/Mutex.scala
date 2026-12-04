@@ -1,6 +1,8 @@
 package teststate.selenium
 
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.{Semaphore, TimeUnit}
+import scala.concurrent.blocking
 import scala.concurrent.duration.Duration
 import teststate.data._
 import teststate.typeclass.ExecutionModel
@@ -27,18 +29,18 @@ final class Mutex {
   private def tryAcquireSemaphore(wait: Duration): Boolean =
     if (!wait.isFinite) {
       if (wait == Duration.Inf) {
-        semaphore.acquire()
+        blocking(semaphore.acquire())
         true
       } else
         false
     } else if (wait <= Duration.Zero)
       semaphore.tryAcquire()
     else
-      semaphore.tryAcquire(wait.toNanos, TimeUnit.NANOSECONDS)
+      blocking(semaphore.tryAcquire(wait.toNanos, TimeUnit.NANOSECONDS))
 
   def lock(): Unit = {
     if (!tryReenter()) {
-      semaphore.acquire()
+      blocking(semaphore.acquire())
       onAcquired(Thread.currentThread())
     }
   }
@@ -84,17 +86,23 @@ final class Mutex {
       apply(ma)
     else {
       val retryStep: M[Unit Or A] = EM.pure(Left(()))
+      val effectiveWait = if (wait == Duration.Inf || (wait.isFinite && wait > Duration.Zero)) wait else Duration.Zero
       val retryNanos = if (retry.isFinite && retry > Duration.Zero) retry.toNanos else 0L
 
       EM.tailrec[Unit, A](()) { _ =>
-        EM.flatten(
-          EM.point {
-            val token = new AnyRef
-            if (tryLockToken(wait, token))
-              EM.map[A, Unit Or A](EM.doFinally(ma, EM.point(unlockOwner(token))))(Right(_))
-            else
-              EM.flatMap(EM.now)(now => EM.schedule(retryStep, now.plusNanos(retryNanos)))
-          }
+        val token = new AnyRef
+        val acquired = new AtomicBoolean(false)
+        EM.doFinally(
+          EM.flatten(
+            EM.point {
+              if (tryLockToken(effectiveWait, token)) {
+                acquired.set(true)
+                EM.map[A, Unit Or A](ma)(Right(_))
+              } else
+                EM.flatMap(EM.now)(now => EM.schedule(retryStep, now.plusNanos(retryNanos)))
+            }
+          ),
+          if (acquired.compareAndSet(true, false)) EM.point(unlockOwner(token)) else EM.pure(())
         )
       }
     }
