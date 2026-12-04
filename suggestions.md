@@ -6,43 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 12. `Runner.observeAndTestWithRetry` uses `Retry.Scope.PostAction` instead of `PostConditions` for `Action.Single`, and nests `observeWithRetry` causing `(k+1)²` multiplicative retries
-- **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:686-690, 835-855`
-- **Current Code:**
-```scala
-  private def observeAndTestWithRetry(refFn: () => R, test: Test,
-                                      nextStateFn: O => E Or S, postChecks: ROS => HH)
-                                      : F[(String, FE) Or (ROS, HH)] = {
-
-    def withoutRetry: F[(String, FE) Or (ROS, HH)] = {
-      val ref = refFn()
-      EM.map(observeWithRetry(test, ref)) {
-        case Right(obs) =>
-          attempt.attempt(nextStateFn(obs)) match {
-            case Right(Right(state)) =>
-              val ros = ROS(ref, obs, state)
-              Right((ros, postChecks(ros)))
-            case Right(Left(e)) => Left((UpdateState, Failure NoCause e))
-            case Left(fe) => Left((UpdateState, fe))
-          }
-        case Left(e) => Left((Observation, e))
-      }
-    }
-
-    withRetryF(Retry.Scope.PostAction, withoutRetry)(obsAndTestFailed)
-  }
-```
-- **Issue:**
-  1. **Wrong `Retry.Scope`:** `Action.Group` (line 713) and `Action.SubTest` (line 738) retry post-conditions under `Retry.Scope.PostConditions`, whereas `Action.Single` runs `postChecks(ros)` inside `observeAndTestWithRetry` under `Retry.Scope.PostAction`. `Retry.Scope.PostConditions` is never invoked for `Action.Single`.
-  2. **Multiplicative retries:** `withoutRetry` calls `observeWithRetry` (up to `k` retries under `Observation`) inside `withRetryF(PostAction, withoutRetry)(obsAndTestFailed)`, where `obsAndTestFailed(Left((Observation, _)))` is `true`. Under `fixedIntervalAndAttempts(interval, k)`, a failing post-action observer executes `(k + 1)²` times (e.g., `k = 3` -> 16 attempts / 15 retries instead of 4 attempts / 3 retries); under `fixedIntervalWithTimeout`, it waits ~2× timeout.
-  3. **Inconsistent error retention:** If `Action.Single` post-conditions fail on attempt 1 and re-observation fails on retry, `withRetryF` overwrites the post-condition failure with the observation error (inconsistent with `retryPostChecks` line 545).
-- **Proposed Change:** Split `observeAndTestWithRetry` into non-multiplicative phases:
-  1. Initial post-action observation via `observeWithRetry` (`Retry.Scope.Observation`). Return `Left((Observation, e))` directly on failure without re-retrying under `PostAction`.
-  2. Evaluate `nextStateFn(obs)`. On failure, retry `(reObserveNoRetry + nextStateFn)` under `Retry.Scope.PostAction`.
-  3. Once `Right(ros)` succeeds, run `postChecks(ros)`. If `hh.retry` is `true`, retry `(reObserveNoRetry + nextStateFn + postChecks)` under `Retry.Scope.PostConditions` via `_withRetryFI`, keeping `last` if re-observation or `nextStateFn` fails during post-condition retries (matching `retryPostChecks`).
-
----
-
 ### 13. Uncaught `refFn()` exceptions crash `Runner` (losing `Report`/`History`), and `refFnWithRetry` blocks via `ExecutionModel.Immediate` even for async `Future` and Scala.js
 - **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:349-356, 665-669, 780-783, 839-841`
 - **Current Code:**

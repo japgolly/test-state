@@ -1073,21 +1073,52 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                                       nextStateFn: O => E Or S, postChecks: ROS => HH)
                                       : F[(String, FE) Or (ROS, HH)] = {
 
-    def withoutRetry: F[(String, FE) Or (ROS, HH)] = {
-      val ref = refFn()
-      EM.map(observeWithRetry(test, ref)) {
-        case Right(obs) =>
-          attempt.attempt(nextStateFn(obs)) match {
-            case Right(Right(state)) =>
-              val ros = ROS(ref, obs, state)
-              Right((ros, postChecks(ros)))
-            case Right(Left(e)) => Left((UpdateState, Failure NoCause e))
-            case Left(fe) => Left((UpdateState, fe))
-          }
-        case Left(e) => Left((Observation, e))
+    def observeOnce: F[FE Or (R, O)] =
+      EM.flatMap(EM.point(refFn())) { ref =>
+        EM.map(observeNoRetry(test, ref))(_.map((ref, _)))
       }
-    }
 
-    withRetryF(Retry.Scope.PostAction, withoutRetry)(obsAndTestFailed)
+    def evalNextState(ref: R, obs: O): (String, FE) Or ROS =
+      attempt.attempt(nextStateFn(obs)) match {
+        case Right(Right(state)) => Right(ROS(ref, obs, state))
+        case Right(Left(e))      => Left((UpdateState, Failure NoCause e))
+        case Left(fe)            => Left((UpdateState, fe))
+      }
+
+    def reObserveAndEvalNextState(last: (String, FE) Or ROS): F[(String, FE) Or ROS] =
+      EM.map(observeOnce) {
+        case Right((ref, obs)) => evalNextState(ref, obs)
+        case Left(_)           => last
+      }
+
+    def reObserveAndPostCheck(last: (ROS, HH)): F[(ROS, HH)] =
+      EM.map(observeOnce) {
+        case Right((ref, obs)) =>
+          evalNextState(ref, obs) match {
+            case Right(ros) => (ros, postChecks(ros))
+            case Left(_)    => last
+          }
+        case Left(_) =>
+          last
+      }
+
+    // Phase 1: Initial post-action observation (retried under Observation)
+    EM.flatMap(withRetryF[FE Or (R, O)](Retry.Scope.Observation, observeOnce)(_.isLeft)) {
+      case Left(e) =>
+        EM.pure(Left((Observation, e)))
+
+      case Right((ref0, obs0)) =>
+        // Phase 2: State update (retried under PostAction if nextStateFn fails)
+        val initState: (String, FE) Or ROS = evalNextState(ref0, obs0)
+        EM.flatMap(_withRetryFI(Retry.Scope.PostAction, initState)(reObserveAndEvalNextState, _.isLeft)) {
+          case Left(err) =>
+            EM.pure(Left(err))
+
+          case Right(ros0) =>
+            // Phase 3: Post-conditions & invariants (retried under PostConditions)
+            val initPost: (ROS, HH) = (ros0, postChecks(ros0))
+            EM.map(_withRetryFI(Retry.Scope.PostConditions, initPost)(reObserveAndPostCheck, _._2.retry))(Right(_))
+        }
+    }
   }
 }

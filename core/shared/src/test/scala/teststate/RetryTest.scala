@@ -461,6 +461,69 @@ object RetryTest extends TestSuite {
           """.stripMargin)
       }
 
+      "postCondScopeOnSingle" - {
+        var obsCall = 0
+        val d = Dsl[Unit, Int, Unit]
+        val v = d.focus("v").value(_.obs)
+        val obs = d.observer { _ =>
+          obsCall += 1
+          obsCall
+        }
+        val act = d.action("act")(_ => ()) +> v.assert(4)
+        var scopes = Vector.empty[Retry.Scope]
+        val policy = Retry.Policy((ctx, _) => {
+          scopes :+= ctx.scope
+          if (ctx.scope == Retry.Scope.PostConditions && ctx.retryCount < 3)
+            Some(Instant.now())
+          else
+            None
+        })
+        val report = Plan.action(act).withObserver(obs).withoutState.withRetryPolicy(policy).withoutRef.run()
+        report.assert()
+        assert(scopes.nonEmpty)
+        assert(scopes.forall(_ == Retry.Scope.PostConditions))
+      }
+
+      "postActionObsNotMultiplicative" - {
+        var obsCalls = 0
+        val d = Dsl[Unit, Int, Unit]
+        val obs = d.observer.attempt { _ =>
+          obsCalls += 1
+          if (obsCalls == 1) Right(0) else Left("obs err")
+        }
+        val act = d.action("act")(_ => ())
+        val policy = Retry.Policy.fixedIntervalAndAttempts(Duration.Zero, 3)
+        val report = Plan.action(act).withObserver(obs).withoutState.withRetryPolicy(policy).withoutRef.run()
+        assert(report.failed)
+        assertEq(obsCalls, 5) // 1 initial + 1 post-action + 3 retries (not 1 + 16)
+        assertEq(report.stats.retries, 3)
+      }
+
+      "postCondSingleRetryObsFailKeepsLatest" - {
+        var obsCall = 0
+        val d = Dsl[Unit, Int, Unit]
+        val v = d.focus("v").value(_.obs)
+        val obs = d.observer.attempt { _ =>
+          obsCall += 1
+          obsCall match {
+            case 1 => Right(0)
+            case 2 => Right(50)
+            case _ => Left("obs err")
+          }
+        }
+        val act = d.action("act")(_ => ()) +> v.assert(123)
+        val policy = Retry.Policy.fixedIntervalAndAttempts(Duration.Zero, 2)
+        val report = Plan.action(act).withObserver(obs).withoutState.withRetryPolicy(policy).withoutRef.run()
+        assertRun(report,
+          """
+            |✘ act
+            |  ✓ Action
+            |  ✘ Post-conditions
+            |    ✘ v should be 123. -- Got 50.
+            |Performed 1 action, 1 check (with 2 retries).
+          """.stripMargin)
+      }
+
       "preCondRetryObsFailKeepsLatestAndChecks" - {
         var obsCall = 0
         val d = Dsl[Unit, Int, Unit]
