@@ -49,7 +49,7 @@ object ErrorHandler {
 
   object Throw extends ErrorHandler[Id] {
     override def pass[A](a: A)                  = a
-    override def fail[A](e: => String)          = sys error e
+    override def fail[A](e: => String)          = throw new DomZipperException(e)
     override def map[A, B](r: A)(f: A => B)     = f(r)
     override def flatMap[A, B](r: A)(f: A => B) = f(r)
 
