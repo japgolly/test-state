@@ -510,6 +510,12 @@ object DomZipperJsoupTest extends TestSuite {
       }
     }
 
+    "applyWithPredicate" -
+      assertEq($("h3", _.innerText == "HI").outerHTML, "<h3>HI</h3>")
+
+    "find" -
+      assertEq($.find("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
+
   }
 
 }

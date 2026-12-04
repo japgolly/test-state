@@ -36,3 +36,4 @@ val extZioJS            = TestState.extZioJS
 
 val examplesJVM         = TestState.examplesJVM
 val examplesJS          = TestState.examplesJS
+val benchmark           = TestState.benchmark

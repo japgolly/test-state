@@ -219,6 +219,48 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
   /** The text value of the currently selected option in a &lt;select&gt; dropdown. */
   def selectedOptionText: F[Option[String]] =
     selectedOption.flatMap(_.map(_.innerText))
+
+  /**
+   * Find the first descendant that matches the given CSS selector and satisfies the given predicate.
+   * Fails if not exactly one match is found.
+   *
+   * Convenience method for `collect1n(sel).filter(f).singleton`.
+   *
+   * @since 3.3.0
+   */
+  def apply(sel: String, f: Self[F, A] => Boolean): F[Self[F, A]] =
+    collect1n(sel).filter(f).singleton
+
+  /**
+   * Find the first child that matches the given CSS selector and satisfies the given predicate.
+   * Fails if not exactly one match is found.
+   *
+   * Convenience method for `children1n(sel).filter(f).singleton`.
+   *
+   * @since 3.3.0
+   */
+  def child(sel: String, f: Self[F, A] => Boolean): F[Self[F, A]] =
+    children1n(sel).filter(f).singleton
+
+  /**
+   * Find the first descendant that matches the given CSS selector and satisfies the given predicate.
+   *
+   * Convenience method for `collect0n(sel).filter(f).collect01.zippers`.
+   *
+   * @since 3.3.0
+   */
+  def find(sel: String, f: Self[F, A] => Boolean): F[Option[Self[F, A]]] =
+    collect0n(sel).filter(f).collect01.zippers
+
+  /**
+   * Find the first child that matches the given CSS selector and satisfies the given predicate.
+   *
+   * Convenience method for `children0n(sel).filter(f).collect01.zippers`.
+   *
+   * @since 3.3.0
+   */
+  def findChild(sel: String, f: Self[F, A] => Boolean): F[Option[Self[F, A]]] =
+    children0n(sel).filter(f).collect01.zippers
 }
 
 // =====================================================================================================================

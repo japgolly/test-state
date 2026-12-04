@@ -32,6 +32,7 @@ def apply(name: String, sel: String, which: MofN): F[DomZipper]
 def apply(sel: String)                           : F[DomZipper]
 def apply(sel: String, which: MofN)              : F[DomZipper]
 def apply(name: String, sel: String)             : F[DomZipper]
+def apply(sel: String, f: DomZipper => Boolean)  : F[DomZipper]
 
 // These methods select a single direct-child element
 def child(name: String, sel: String, which: MofN): F[DomZipper]
@@ -39,9 +40,14 @@ def child(sel: String)                           : F[DomZipper]
 def child(which: MofN = MofN.Sole)               : F[DomZipper]
 def child(sel: String, which: MofN)              : F[DomZipper]
 def child(name: String, sel: String)             : F[DomZipper]
+def child(sel: String, f: DomZipper => Boolean)  : F[DomZipper]
 
 // Selects the parent element
 def parent: F[DomZipper]
+
+// Finds an optional sub-element, fails if more than one result found
+def find(sel: String, f: DomZipper => Boolean): F[Option[DomZipper]]
+def findChild(sel: String, f: DomZipper => Boolean): F[Option[DomZipper]]
 ```
 
 The `F[_]` in the result is for error-handling.
@@ -103,6 +109,16 @@ def extend[B](f: DomZipper[A] => B): DomZipper[B]
 def duplicate: DomZipper[DomZipper[A]]
 def unmap: DomZipper[Dom]
 ```
+
+### Other
+
+```scala
+def ensureConsistency[B](f: DomZipper => B): F[B]
+def prepare[B](f: DomZipper => B): () => B
+def startConsistencyCheck(): () => F[Unit]
+```
+
+See the [Selenium doc](./SELENIUM.md) for an explanation of consistency checks.
 
 ### DOM Collections
 

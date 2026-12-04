@@ -8,30 +8,27 @@ import utest._
 
 object PlaywrightTodoTest extends TestSuite {
 
-  lazy val playwright =
-    Playwright.create()
-
-  override def utestAfterAll(): Unit = {
-    playwright.close()
-  }
-
   def runTest(plan: dsl.Plan): Report[String] = {
     val observer = dsl.observer { page =>
       val $ = DomZipperPlaywright.html(page).apply("section.demo")
       $.ensureConsistency(new TodoObs(_))
     }
 
-    val browser = playwright.chromium().launch()
-    val page = browser.newPage()
-    page.navigate("https://japgolly.github.io/scalajs-react/#examples/todo-2")
-    page.setDefaultTimeout(1000) // we have our own retry policy
-    plan
-      .addInvariants(invariants)
-      .withInitialState(State(0, 0))
-      .withObserver(observer)
-      .withRef(page)
-      .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
-      .run()
+    val playwright = Playwright.create()
+    try {
+      val browser = playwright.chromium().launch()
+      val page = browser.newPage()
+      page.navigate("https://japgolly.github.io/scalajs-react/#examples/todo-2")
+      page.setDefaultTimeout(1000) // we have our own retry policy
+      plan
+        .addInvariants(invariants)
+        .withInitialState(State(0, 0))
+        .withObserver(observer)
+        .withRef(page)
+        .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
+        .run()
+    } finally
+      playwright.close()
   }
 
   override def tests = Tests {
