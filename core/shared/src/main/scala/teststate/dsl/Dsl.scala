@@ -398,8 +398,8 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
     def assert: AssertOps =
       new AssertOps(true)
 
-    @inline def assert(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-      assert.equal(expect)(eq, f)
+    @inline def assert(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
+      assert.equal(expect)(eq, f, s)
 
     final class AssertOps(positive: Boolean) {
       def not = new AssertOps(!positive)
@@ -415,11 +415,11 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       def defined(implicit eq: Equal[Boolean], f: DisplayFailure[Boolean, E]): Points =
         isDefined.assert(positive)
 
-      def equal(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-        value.assertB(positive).equal(expect)
+      def equal(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
+        value(s).assertB(positive).equal(expect)
 
-      def equalBy(expect: OS => Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-        value.assertB(positive).equalBy(expect)
+      def equalBy(expect: OS => Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
+        value(s).assertB(positive).equalBy(expect)
 
       @deprecated("Use .some", "2.5.0")
       def contains[B >: A](query: B)(implicit sa: Display[B], ea: Equal[B], ev: Contains.Failure[B] => E): Points =

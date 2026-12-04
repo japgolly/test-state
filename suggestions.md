@@ -6,37 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 14. `Dsl.FocusOption`'s `assert`, `equal`, and `equalBy` omit `Display[Option[A]]`, silently ignoring all `Display[A]` instances
-- **Location:** `core/shared/src/main/scala/teststate/dsl/Dsl.scala:350-351, 367-371`
-- **Current Code:**
-```scala
-    @inline def assert(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-      assert.equal(expect)(eq, f)
-
-    final class AssertOps(positive: Boolean) {
-      ...
-      def equal(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-        value.assertB(positive).equal(expect)
-
-      def equalBy(expect: OS => Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-        value.assertB(positive).equalBy(expect)
-```
-- **Issue:** `FocusOption[A]` does not take an implicit `Display[A]`, and `assert`, `equal`, and `equalBy` do not accept an implicit `Display[Option[A]]`. Calling `value` on lines 368 and 371 resolves `Display[Option[A]]` at definition time using `testStateDisplayOption(Display.testStateDisplayByToString[A])`, silently ignoring built-in `Display[String]`, `Display[Char]`, `Display[Name]`, and all user-defined `Display[A]`/`Display[Option[A]]` instances:
-  - `dsl.focus("Title").option(_.obs: Option[String]).assert.equal(Some("hello")).display` produces `"Title should be Some(hello)."` instead of `"Title should be Some(\"hello\")."`.
-- **Proposed Change:** Thread `implicit s: Display[Option[A]]` through `assert`, `equal`, and `equalBy` into `value(s)`:
-```scala
-    @inline def assert(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
-      assert.equal(expect)(eq, f, s)
-...
-      def equal(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
-        value(s).assertB(positive).equal(expect)
-
-      def equalBy(expect: OS => Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
-        value(s).assertB(positive).equalBy(expect)
-```
-
----
-
 ### 15. `NameUtils.collChangeFn` evaluates `expectDel`/`expectAdd` on `before` while `FocusColl.AssertOps.elemChangesBy` evaluates them on `after`
 - **Location:** `core/shared/src/main/scala/teststate/dsl/NameUtils.scala:42-59` and `core/shared/src/main/scala/teststate/dsl/Dsl.scala:526-538`
 - **Current Code:**

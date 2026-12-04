@@ -157,6 +157,75 @@ object DslTest extends TestSuite {
       }
     }
 
+    "focusOption" - {
+      val os = OS((), ())
+
+      "assertString" - {
+        val p = dsl.focus("Title").option(_ => Option("hello")).assert(Some("hello"))
+        val point = extractPoint1(p)
+        assertEq(point.name(None).value, """Title should be Some("hello").""")
+        assert(point.test(os) == Tri.pass)
+      }
+
+      "equalString" - {
+        val focus = dsl.focus("Title").option(_ => Option("hello"))
+        val pos = extractPoint1(focus.assert.equal(Some("hello")))
+        assertEq(pos.name(None).value, """Title should be Some("hello").""")
+        assert(pos.test(os) == Tri.pass)
+
+        val neg = extractPoint1(focus.assert.not.equal(Some("world")))
+        assertEq(neg.name(None).value, """Title shouldn't be Some("world").""")
+        assert(neg.test(os) == Tri.pass)
+      }
+
+      "equalByString" - {
+        val focus = dsl.focus("Title").option(_ => Option("hello"))
+        val pos = extractPoint1(focus.assert.equalBy(_ => Some("hello")))
+        assertEq(pos.name(None).value, "Title should be <?>.")
+        assertEq(pos.name(Some(os)).value, """Title should be Some("hello").""")
+        assert(pos.test(os) == Tri.pass)
+
+        val neg = extractPoint1(focus.assert.not.equalBy(_ => Some("world")))
+        assertEq(neg.name(None).value, "Title shouldn't be <?>.")
+        assertEq(neg.name(Some(os)).value, """Title shouldn't be Some("world").""")
+        assert(neg.test(os) == Tri.pass)
+      }
+
+      "customDisplayA" - {
+        final case class Item(id: Int)
+        implicit val equalItem: Equal[Item] = Equal.by_==
+        implicit val displayItem: Display[Item] = Display(i => s"Item#${i.id}")
+
+        val focus = dsl.focus("Item").option(_ => Option(Item(42)))
+
+        val p1 = extractPoint1(focus.assert(Some(Item(42))))
+        assertEq(p1.name(None).value, "Item should be Some(Item#42).")
+
+        val p2 = extractPoint1(focus.assert.equal(Some(Item(42))))
+        assertEq(p2.name(None).value, "Item should be Some(Item#42).")
+
+        val p3 = extractPoint1(focus.assert.equalBy(_ => Some(Item(42))))
+        assertEq(p3.name(Some(os)).value, "Item should be Some(Item#42).")
+      }
+
+      "customDisplayOptionA" - {
+        final case class Tag(name: String)
+        implicit val equalTag: Equal[Tag] = Equal.by_==
+        implicit val displayOptTag: Display[Option[Tag]] = Display(_.fold("<none>")(t => s"<${t.name}>"))
+
+        val focus = dsl.focus("Tag").option(_ => Option(Tag("beta")))
+
+        val p1 = extractPoint1(focus.assert(Some(Tag("beta"))))
+        assertEq(p1.name(None).value, "Tag should be <beta>.")
+
+        val p2 = extractPoint1(focus.assert.equal(None))
+        assertEq(p2.name(None).value, "Tag should be <none>.")
+
+        val p3 = extractPoint1(focus.assert.equalBy(_ => Some(Tag("beta"))))
+        assertEq(p3.name(Some(os)).value, "Tag should be <beta>.")
+      }
+    }
+
     "focusColl" - {
       val os = OS((), ())
 
