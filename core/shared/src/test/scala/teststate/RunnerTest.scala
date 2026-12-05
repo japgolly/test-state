@@ -235,10 +235,9 @@ object RunnerTest extends TestSuite {
         assertRun(test.withoutRef.run(),
           """
             |✘ NOP
-            |  ✓ Action
-            |  ✘ Post-conditions
+            |  ✘ Pre-conditions
             |    ✘ Blah should change. -- java.lang.RuntimeException: aaaahhhh!
-            |Performed 1 action, 1 check.
+            |Performed 0 actions, 1 check.
           """.stripMargin)
       }
 

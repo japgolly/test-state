@@ -548,6 +548,126 @@ object RetryTest extends TestSuite {
           """.stripMargin)
       }
 
+      "aroundDeltaBeforeRetry" - {
+        def recordingPolicy(maxRetries: Int): (Retry.Policy, () => Vector[Retry.Scope]) = {
+          var scopes = Vector.empty[Retry.Scope]
+          val p = Retry.Policy.fixedIntervalAndAttempts(Duration.Zero, maxRetries)
+          val wrapped = Retry.Policy { (ctx, now) =>
+            val next = p.nextTry(ctx, now)
+            if (next.isDefined) scopes :+= ctx.scope
+            next
+          }
+          (wrapped, () => scopes)
+        }
+
+        "singleRetriesAndRecovers" - {
+          var obsCount = 0
+          var actionRuns = 0
+          val d = Dsl[Unit, Int, Unit]
+          val delta = d.around("delta") { os =>
+            if (os.obs < 3) sys.error(s"not ready: ${os.obs}") else os.obs
+          } { (after, before) =>
+            if (after.obs > before) None else Some(s"expected > $before, got ${after.obs}")
+          }
+          val act = d.action("act")(_ => actionRuns += 1) +> delta
+          val (policy, scopes) = recordingPolicy(3)
+          val report = Plan.action(act)
+            .withObserver(d.observer.watch { obsCount += 1; obsCount })
+            .withoutState
+            .withRetryPolicy(policy)
+            .withoutRef
+            .run()
+          assert(!report.failed)
+          assertEq(actionRuns, 1)
+          assertEq(report.stats.retries, 2)
+          assertEq(scopes(), Vector(Retry.Scope.PreConditions, Retry.Scope.PreConditions))
+        }
+
+        "singleExhaustedDoesNotRunActionOrPostRetry" - {
+          var actionRuns = 0
+          val d = Dsl[Unit, Int, Unit]
+          val delta = d.around("delta")(_.obs)((_, _) => None).pmapO[Int](_ => Left("not ready"))
+          val act = d.action("act")(_ => actionRuns += 1) +> delta
+          val (policy, scopes) = recordingPolicy(2)
+          val report = Plan.action(act)
+            .withObserver(d.observer.watch(1))
+            .withoutState
+            .withRetryPolicy(policy)
+            .withoutRef
+            .run()
+          assert(report.failed)
+          assertEq(actionRuns, 0)
+          assertEq(report.stats.retries, 2)
+          assertEq(scopes(), Vector(Retry.Scope.PreConditions, Retry.Scope.PreConditions))
+        }
+
+        "groupRetriesAndRecovers" - {
+          var obsCount = 0
+          var actionRuns = 0
+          val d = Dsl[Unit, Int, Unit]
+          val delta = d.around("delta") { os =>
+            if (os.obs < 2) sys.error("not ready") else os.obs
+          } { (after, before) =>
+            if (after.obs > before) None else Some("no change")
+          }
+          val grp = d.action("act")(_ => actionRuns += 1).group("grp") +> delta
+          val (policy, scopes) = recordingPolicy(2)
+          val report = Plan.action(grp)
+            .withObserver(d.observer.watch { obsCount += 1; obsCount })
+            .withoutState
+            .withRetryPolicy(policy)
+            .withoutRef
+            .run()
+          assert(!report.failed)
+          assertEq(actionRuns, 1)
+          assertEq(report.stats.retries, 1)
+          assertEq(scopes(), Vector(Retry.Scope.PreConditions))
+        }
+
+        "invariantDeltaRetriesAndRecovers" - {
+          var obsCount = 0
+          var actionRuns = 0
+          val d = Dsl[Unit, Int, Unit]
+          val invDelta = d.around("inv delta") { os =>
+            if (os.obs < 2) sys.error("inv not ready") else os.obs
+          } { (after, before) =>
+            if (after.obs >= before) None else Some("decreased")
+          }
+          val act = d.action("act")(_ => actionRuns += 1)
+          val (policy, scopes) = recordingPolicy(2)
+          val report = Plan.action(act)
+            .addInvariants(invDelta)
+            .withObserver(d.observer.watch { obsCount += 1; obsCount })
+            .withoutState
+            .withRetryPolicy(policy)
+            .withoutRef
+            .run()
+          assert(!report.failed)
+          assertEq(actionRuns, 1)
+          assertEq(report.stats.retries, 1)
+          assertEq(scopes(), Vector(Retry.Scope.PreConditions))
+        }
+
+        "invariantDeltaExhaustedDoesNotRunAction" - {
+          var actionRuns = 0
+          val d = Dsl[Unit, Int, Unit]
+          val invDelta = d.around("inv delta")(_ => sys.error("inv boom"))((_, _) => None)
+          val act = d.action("act")(_ => actionRuns += 1)
+          val (policy, scopes) = recordingPolicy(2)
+          val report = Plan.action(act)
+            .addInvariants(invDelta)
+            .withObserver(d.observer.watch(1))
+            .withoutState
+            .withRetryPolicy(policy)
+            .withoutRef
+            .run()
+          assert(report.failed)
+          assertEq(actionRuns, 0)
+          assertEq(report.stats.retries, 2)
+          assertEq(scopes(), Vector(Retry.Scope.PreConditions, Retry.Scope.PreConditions))
+        }
+      }
+
       "state" - {
         val state = dsl.focus("state").value(_.state)
         "single" - {

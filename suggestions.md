@@ -6,22 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 23. `Runner.postChecks` retries until policy exhaustion when an `Around.Delta` check already failed in `before`
-- **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:242-247, 413-428, 478-522`
-- **Current Code:**
-```scala
-  final case class PostCheckResults[+A](post: History[A], invariants: History[A]) {
-    def retry: Boolean =
-      post.failed || invariants.failed
-    def both: History[A] =
-      post ++ invariants
-  }
-```
-- **Issue:** When `d.before(p.ros)` throws or returns `Failed(e)` (e.g., via `pmapO`), `HalfCheck.before` is permanently `Failed(fe)`. In `postChecks`, `c.before.flatMap(...)` always returns `Failed(fe)` regardless of `ros2`, yet `PostCheckResults.retry` returns `true` and burns through the entire retry policy (e.g., waiting an entire timeout) on an unrecoverable failure.
-- **Proposed Change:** Track `val hasPermanentFailure = hcsA.exists(_.before.isInstanceOf[Failed[_]]) || hcsI.exists(_.before.isInstanceOf[Failed[_]])` (or add a `retryable: Boolean = true` field/flag to `PostCheckResults` where `def retry = retryable && (post.failed || invariants.failed)`) so retries stop immediately when a `before` half-check already failed.
-
----
-
 ### 24. `ActionOps.modS` (`updateState*`) silently drops the state update when the last action in a `Product` or `Group` is skipped (and uses `em.point` instead of `em.pure`)
 - **Location:** `core/shared/src/main/scala/teststate/core/ActionOps.scala:278-287, 367-386`
 - **Current Code:**

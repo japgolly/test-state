@@ -431,6 +431,19 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
       b.result()
     }
 
+  private def recordFailedHalfChecks(halfChecks: Vector[HalfCheck[O, S, E]], b: History.Builder[E]): Boolean = {
+    var failed = false
+    for (hc <- halfChecks)
+      hc.before match {
+        case Passed(_) | Skipped =>
+          ()
+        case Failed(fe) =>
+          failed = true
+          b += History.Step(attempt.name(hc.check.name, None), Fail(fe))
+      }
+    failed
+  }
+
   private def runPreChecks(name      : Name,
                            invariants: Invariants[O, S, E],
                            arounds   : Arounds[O, S, E],
@@ -438,25 +451,19 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                            p         : P): ActionResult.PreCheckFail[P] Or (PostCheckFn, (H, ROS, HH) => P) = {
 
     // Perform before
-    val preResults: (PreCheck[H], PreCheck[UnpackChecks[List, O, S, E]]) = {
-      val checksPreI = UnpackChecks.invariants(invariants, p.ros)
-      val checksPreA = UnpackChecks.arounds(arounds, p.ros)
-      val checksPre = PreCheck(checksPreA, checksPreI)
-      val bI = History.newBuilder[E](stats)
-      val bA = History.newBuilder[E](stats)
-      checksPreA.errors foreach bA.addNE
-      checksPreI.errors foreach bI.addNE
-      bA.addEach(checksPreA.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
-      bI.addEach(checksPreI.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
-      val pre = PreCheck(bA.group(PreName), bI.group(PreName))
-      (pre, checksPre)
-    }
+    val checksPreI = UnpackChecks.invariants(invariants, p.ros)
+    val checksPreA = UnpackChecks.arounds(arounds, p.ros)
+    val checksPre = PreCheck(checksPreA, checksPreI)
+    val bI = History.newBuilder[E](stats)
+    val bA = History.newBuilder[E](stats)
+    checksPreA.errors foreach bA.addNE
+    checksPreI.errors foreach bI.addNE
+    bA.addEach(checksPreA.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
+    bI.addEach(checksPreI.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
 
-    val pre = preResults._1.pre ++ preResults._1.invariants
-    val checksPre = preResults._2
-
-    if (pre.failed) {
-      val invariantsOk = !preResults._1.invariants.failed
+    if (bA.failed() || bI.failed()) {
+      val invariantsOk = !bI.failed()
+      val pre = bA.group(PreName) ++ bI.group(PreName)
       val p2 = p :+ History.parent(name, pre)
       Left(ActionResult.PreCheckFail(p2, invariantsOk))
 
@@ -465,37 +472,48 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
       // Perform around-pre
       val halfChecksI: Vector[HalfCheck[O, S, E]] = runHalfChecks(checksPre.invariants.deltas, p.ros)
       val halfChecksA: Vector[HalfCheck[O, S, E]] = runHalfChecks(checksPre.pre.deltas, p.ros)
+      val halfFailedA = recordFailedHalfChecks(halfChecksA, bA)
+      val halfFailedI = recordFailedHalfChecks(halfChecksI, bI)
 
-      val postChecksFn: PostCheckFn =
-        failed =>
-          if (failed)
-            _ => PostCheckResults.empty
-          else
-            ros => postChecks(halfChecksA, halfChecksI, checksPre, invariants, arounds, p, ros)
+      if (halfFailedA || halfFailedI) {
+        val pre = bA.group(PreName) ++ bI.group(InvariantsName)
+        val p2 = p :+ History.parent(name, pre)
+        Left(ActionResult.PreCheckFail(p2, true))
 
-      val postAction: (H, ROS, HH) => P = {
-        case (step, ros2, hh) =>
-          val collapseIfNoPost = collapse && pre.isEmpty && step.steps.length == 1
+      } else {
+        val pre = bA.group(PreName) ++ bI.group(PreName)
 
-          def collapsed = step.steps(0).copy(name = name)
+        val postChecksFn: PostCheckFn =
+          failed =>
+            if (failed)
+              _ => PostCheckResults.empty
+            else
+              ros => postChecks(halfChecksA, halfChecksI, checksPre, invariants, arounds, p, ros)
 
-          val result: History.Step[FE] =
-            if (step.failed) {
-              if (collapseIfNoPost)
-                collapsed
-              else
-                History.parent(name, pre ++ step)
-            } else {
-              val post = hh.both
-              if (collapseIfNoPost && post.isEmpty)
-                collapsed
-              else
-                History.parent(name, pre ++ step ++ post)
-            }
-          p.copy(ros = ros2, history = p.history :+ result)
+        val postAction: (H, ROS, HH) => P = {
+          case (step, ros2, hh) =>
+            val collapseIfNoPost = collapse && pre.isEmpty && step.steps.length == 1
+
+            def collapsed = step.steps(0).copy(name = name)
+
+            val result: History.Step[FE] =
+              if (step.failed) {
+                if (collapseIfNoPost)
+                  collapsed
+                else
+                  History.parent(name, pre ++ step)
+              } else {
+                val post = hh.both
+                if (collapseIfNoPost && post.isEmpty)
+                  collapsed
+                else
+                  History.parent(name, pre ++ step ++ post)
+              }
+            p.copy(ros = ros2, history = p.history :+ result)
+        }
+
+        Right((postChecksFn, postAction))
       }
-
-      Right((postChecksFn, postAction))
     }
   }
 
@@ -840,13 +858,15 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                           case Right(nextState) =>
                             val sleepName  = sleepStepName(duration)
                             val checksPreI = UnpackChecks.invariants(invariants, stepRos)
-                            if (checksPreI.errors.nonEmpty) {
-                              val bI = History.newBuilder[E](stats)
-                              checksPreI.errors foreach bI.addNE
+                            val bI = History.newBuilder[E](stats)
+                            checksPreI.errors foreach bI.addNE
+                            val halfChecksI =
+                              if (bI.failed()) Vector.empty
+                              else runHalfChecks(checksPreI.deltas, stepRos)
+                            if (bI.failed() || recordFailedHalfChecks(halfChecksI, bI)) {
                               val sleepStep = History.parent(sleepName, bI.group(InvariantsName))
                               EM.pure(Right((accHistory :+ sleepStep, stepRos)))
                             } else {
-                              val halfChecksI = runHalfChecks(checksPreI.deltas, stepRos)
 
                               def checkSleepInvs(ros2: ROS): H =
                                 if (invariants.isEmpty)
