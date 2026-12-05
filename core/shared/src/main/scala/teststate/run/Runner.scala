@@ -559,7 +559,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
       checksPostA.errors foreach b.addNE
       b.addEach(hcsA)(
         c => c.check.name)(Some(BeforeAfter(p.ros, ros2)),
-        c => c.before.flatMap(a => Tri failedOption c.check.test(ros2, a).noCause)) // Perform around-post
+        c => c.before.flatMap(a => Tri failedOption c.check.test(a, ros2).noCause)) // Perform around-post
       b.addEach(checksPostA.afters)(_.name)(ros2.some, _.test(ros2).noCause) // Perform post
       b.group(PostName)
     }
@@ -570,7 +570,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
       checksPostI.errors foreach b.addNE
       b.addEach(hcsI)(
         c => c.check.name)(Some(BeforeAfter(p.ros, ros2)),
-        c => c.before.flatMap(a => Tri failedOption c.check.test(ros2, a).noCause))
+        c => c.before.flatMap(a => Tri failedOption c.check.test(a, ros2).noCause))
       b.addEach(checksPostI.afters)(_.name)(ros2.some, _.test(ros2).noCause)
       b.group(InvariantsName)
     }
@@ -907,7 +907,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                                     checksPostI.errors foreach b.addNE
                                     b.addEach(halfChecksI)(
                                       c => c.check.name)(Some(BeforeAfter(stepRos, ros2)),
-                                      c => c.before.flatMap(a => Tri failedOption c.check.test(ros2, a).noCause))
+                                      c => c.before.flatMap(a => Tri failedOption c.check.test(a, ros2).noCause))
                                     b.addEach(checksPostI.afters)(_.name)(ros2.some, _.test(ros2).noCause)
                                     b.group(InvariantsName)
                                   }

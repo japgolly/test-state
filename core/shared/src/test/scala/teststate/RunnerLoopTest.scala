@@ -615,7 +615,7 @@ object RunnerLoopTest extends TestSuite {
             pointInvSeen :+= (os.obs -> os.state)
             if (os.obs == os.state) None else Some(s"${os.obs} != ${os.state}")
           }
-          val deltaInv = dsl.around("monotonic")(_.obs) { (after, before) =>
+          val deltaInv = dsl.around("monotonic")(_.obs) { (before, after) =>
             deltaInvSeen :+= (before -> after.obs)
             if (after.obs >= before) None else Some(s"regressed $before -> ${after.obs}")
           }
@@ -658,7 +658,7 @@ object RunnerLoopTest extends TestSuite {
 
           var iterations = 0
           val dsl = Dsl.full[Thunk, Unit, Int, Unit, String]
-          val deltaInv = dsl.around("nonDecreasing")(_.obs) { (after, before) =>
+          val deltaInv = dsl.around("nonDecreasing")(_.obs) { (before, after) =>
             if (after.obs >= before) None else Some(s"dropped $before -> ${after.obs}")
           }
           val loop = dsl.loop("SleepDeltaFail") { _ =>

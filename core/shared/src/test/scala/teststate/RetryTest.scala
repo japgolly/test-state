@@ -566,7 +566,7 @@ object RetryTest extends TestSuite {
           val d = Dsl[Unit, Int, Unit]
           val delta = d.around("delta") { os =>
             if (os.obs < 3) sys.error(s"not ready: ${os.obs}") else os.obs
-          } { (after, before) =>
+          } { (before, after) =>
             if (after.obs > before) None else Some(s"expected > $before, got ${after.obs}")
           }
           val act = d.action("act")(_ => actionRuns += 1) +> delta
@@ -607,7 +607,7 @@ object RetryTest extends TestSuite {
           val d = Dsl[Unit, Int, Unit]
           val delta = d.around("delta") { os =>
             if (os.obs < 2) sys.error("not ready") else os.obs
-          } { (after, before) =>
+          } { (before, after) =>
             if (after.obs > before) None else Some("no change")
           }
           val grp = d.action("act")(_ => actionRuns += 1).group("grp") +> delta
@@ -630,7 +630,7 @@ object RetryTest extends TestSuite {
           val d = Dsl[Unit, Int, Unit]
           val invDelta = d.around("inv delta") { os =>
             if (os.obs < 2) sys.error("inv not ready") else os.obs
-          } { (after, before) =>
+          } { (before, after) =>
             if (after.obs >= before) None else Some("decreased")
           }
           val act = d.action("act")(_ => actionRuns += 1)

@@ -862,7 +862,7 @@ object RunnerTest extends TestSuite {
         val check = dsl.around("Recorded pre-state")(os => {
           assert(!actionRan)
           os.obs
-        })((os, before) => {
+        })((before, os) => {
           assert(actionRan)
           if (before == 0 && os.obs == 1) None else Some(s"Expected 0 -> 1, got $before -> ${os.obs}")
         })
