@@ -64,7 +64,29 @@ object DomZipperJsTest extends TestSuite {
 
     "innerText" - assertEq($("div.name").innerText, "Name:")
 
-    "value" - assertEq(name.value, "Bob Loblaw")
+    "value" - {
+      def mkEl(html: String): dom.Element = {
+        val div = dom.document.createElement("div")
+        div.innerHTML = html
+        div.firstElementChild
+      }
+
+      "input" - assertEq(name.value, "Bob Loblaw")
+
+      "li" - {
+        assertEq(DomZipperJs(mkEl("""<li value="3">Three</li>""")).value, "3")
+        assertEq(DomZipperJs(mkEl("<li>Zero</li>")).value, "0")
+        assertEq(DomZipperJs.failToOption(mkEl("""<li value="3">Three</li>""")).value, Some("3"))
+      }
+
+      "progress" - {
+        assertEq(DomZipperJs(mkEl("""<progress value="50" max="100"></progress>""")).value, "50")
+      }
+
+      "meter" - {
+        assertEq(DomZipperJs(mkEl("""<meter value="0.5"></meter>""")).value, "0.5")
+      }
+    }
 
     "checkedT" - assertEq($("input[type=checkbox]", 1 of 2).checked, true)
     "checkedF" - assertEq($("input[type=checkbox]", 2 of 2).checked, false)

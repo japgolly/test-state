@@ -6,22 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 20. `DomZipperJsF.value` throws `ClassCastException` on elements with numeric `.value` (`<li>`, `<progress>`, `<meter>`)
-- **Location:** `dom-zipper/js/src/main/scala/teststate/domzipper/DomZipperJsF.scala:131-132`
-- **Current Code:**
-```scala
-  override def value: F[String] =
-    dynamicMethod[String](_.value).map(_.toString) orFail enrichErr(s".value failed on $dom.")
-```
-- **Issue:** Passing `[String]` instead of `[Any]` to `dynamicMethod` causes Scala.js to insert a runtime `asInstanceOf[String]` check before `.map(_.toString)`. On standard HTML elements whose DOM `.value` property is a JS number (`<li>`, `<progress>`, `<meter>`), Scala.js throws `ClassCastException: 0 is not an instance of java.lang.String`, even under `failToOption`/`failToEither`. (Compare `dynamicString` on line 142, which correctly uses `dynamicMethod[Any]`.)
-- **Proposed Change:**
-```scala
-  override def value: F[String] =
-    dynamicMethod[Any](_.value).map(_.toString) orFail enrichErr(s".value failed on $dom.")
-```
-
----
-
 ### 21. `ExtNyaya.genActions` and `genActionsBy` completely ignore `Settings.seed` (and `genActionsBy` omits `[idx/total]` from `CoProduct` names)
 - **Location:** `ext-nyaya/shared/src/main/scala/teststate/ExtNyaya.scala:20-45`
 - **Current Code:**
