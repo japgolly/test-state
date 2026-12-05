@@ -6,31 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 18. `DomCollection.map` evaluates `f` on all `rawResults` before `Container` validates cardinality
-- **Location:** `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZipper.scala:288-295`
-- **Current Code:**
-```scala
-    def map[B](f: Z[F, A] => B): F[C[B]] =
-      if (filterFn.isEmpty)
-        prevCheck match {
-          case None    => C(enrichErr, rawResults.map(f))
-          case Some(p) => F.flatMap(p())(_ => C(enrichErr, rawResults.map(f)))
-        }
-      else
-        F.flatMap(validateRaw)(_ => C(enrichErr, result.map(f)))
-```
-- **Issue:** When `filterFn.isEmpty` and `rawResults` violates `C`'s cardinality (e.g., `collect01("option").map(f)` matching 2+ elements), `rawResults.map(f)` executes `f` on every element *before* `C(enrichErr, ...)` checks length:
-  1. If `f` throws (e.g., `_.innerText.toInt` or `_.apply(...)` on a `Throw` zipper), it crashes with an uncaught exception (even under `failToOption`/`failToEither`) and masks the real `Expected [0,1] results, not N.` error.
-  2. If `f` triggers WebDriver calls (`_.value`, `_.checked`, `_.dom()`), it executes `N` wasted round-trips before discarding the results and failing.
-  3. `Container.map` (line 390) is already implemented on all three containers (`Container01`, `Container0N`, `Container1N`) yet currently unused.
-- **Proposed Change:** Delegate through `zippers` and `C.map` (matching `traverse` on line 301–302):
-```scala
-    def map[B](f: Z[F, A] => B): F[C[B]] =
-      F.map(zippers)(C.map(_)(f))
-```
-
----
-
 ### 19. `DomZipperJsoupF.value` never fails on non-value elements (`orFail` is dead code) and returns `""` on `<select>`
 - **Location:** `dom-zipper-jsoup/src/main/scala/teststate/domzipper/jsoup/DomZipperJsoupF.scala:108-109`
 - **Current Code:**

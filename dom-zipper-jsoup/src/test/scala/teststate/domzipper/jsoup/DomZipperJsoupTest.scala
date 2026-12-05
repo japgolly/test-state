@@ -624,6 +624,43 @@ object DomZipperJsoupTest extends TestSuite {
         assertEq(calls, 6)
       }
 
+      "mapValidatesBeforeApplyingFn" - {
+        var calls = 0
+        val res = $("form")("select", 2 of 2).failToEither.collect01("option").map { z =>
+          calls += 1
+          z.innerText
+        }
+        assertLeftContains(res, "Expected [0,1] results, not 2.")
+        assertEq(calls, 0)
+      }
+
+      "mapDoesNotThrowBeforeValidatingCardinality" - {
+        val res = $("form")("select", 2 of 2).failToEither.collect01("option").map[String](_ =>
+          throw new RuntimeException("boom")
+        )
+        assertLeftContains(res, "Expected [0,1] results, not 2.")
+      }
+
+      "mapWithPrevCheckValidatesBeforeApplyingFn" - {
+        var calls = 0
+        val res = $("form")("select", 2 of 2).failToEither.collect1n("option").collect01.map { z =>
+          calls += 1
+          z.innerText
+        }
+        assertLeftContains(res, "Expected [0,1] results, not 2.")
+        assertEq(calls, 0)
+      }
+
+      "mapDomsValidatesBeforeApplyingFn" - {
+        var calls = 0
+        val res = $("form")("select", 2 of 2).failToEither.collect01("option").mapDoms { d =>
+          calls += 1
+          d.innerText
+        }
+        assertLeftContains(res, "Expected [0,1] results, not 2.")
+        assertEq(calls, 0)
+      }
+
       "mapAndTraverseDomsAndExtracts" - {
         val sel = $("form")("select", 2 of 2).failToEither
         val col = sel.collect1n("option")

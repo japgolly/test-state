@@ -343,13 +343,7 @@ object DomZipper {
         F.flatMap(validateRaw)(_ => C(enrichErr, result))
 
     def map[B](f: Z[F, A] => B): F[C[B]] =
-      if (filterFn.isEmpty)
-        prevCheck match {
-          case None    => C(enrichErr, rawResults.map(f))
-          case Some(p) => F.flatMap(p())(_ => C(enrichErr, rawResults.map(f)))
-        }
-      else
-        F.flatMap(validateRaw)(_ => C(enrichErr, result.map(f)))
+      F.map(zippers)(C.map(_)(f))
 
     @deprecated("Use .map", "2.2.0")
     def mapZippers[B](f: Z[F, A] => B): F[C[B]] =
