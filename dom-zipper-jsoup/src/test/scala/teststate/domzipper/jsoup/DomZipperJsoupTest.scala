@@ -121,7 +121,42 @@ object DomZipperJsoupTest extends TestSuite {
 
     "innerText" - assertEq($("div.name").innerText, "Name:")
 
-    "value" - assertEq(name.value, "Bob Loblaw")
+    "value" - {
+      def parse(html: String) = DomZipperJsoup.parseBody(html)
+
+      "input" - assertEq(name.value, "Bob Loblaw")
+      "inputEmpty" - assertEq(parse("""<input type="text">""").apply("input").value, "")
+      "textarea" - {
+        assertEq(parse("<textarea>hello world</textarea>").apply("textarea").value, "hello world")
+        assertEq(parse("<textarea></textarea>").apply("textarea").value, "")
+      }
+      "button" - {
+        assertEq(parse("""<button value="ok">OK</button>""").apply("button").value, "ok")
+        assertEq(parse("<button>OK</button>").apply("button").value, "")
+      }
+      "option" - {
+        assertEq(parse("""<select><option value="v1">Label</option></select>""").apply("option").value, "v1")
+        assertEq(parse("<select><option>Label</option></select>").apply("option").value, "Label")
+      }
+      "select" - {
+        assertEq($("select", 1 of 2).value, "saab")
+        assertEq($("select", 2 of 2).value, "a")
+        assertEq(parse("<select><option selected>Plain</option></select>").apply("select").value, "Plain")
+        assertEq(parse("""<select multiple><option value="a">A</option></select>""").apply("select").value, "")
+        assertEq(parse("<select></select>").apply("select").value, "")
+      }
+      "attrFallback" - {
+        assertEq(parse("""<ul><li value="3">Three</li></ul>""").apply("li").value, "3")
+        assertEq(parse("""<progress value="50" max="100"></progress>""").apply("progress").value, "50")
+      }
+      "nonValueElementFails" - {
+        val Left(formErr) = $("form").failToEither.value
+        assertContains(formErr, ".value failed on <form>.")
+        val Left(divErr) = $("div.name").failToEither.value
+        assertContains(divErr, ".value failed on <div>.")
+        assertEq($("form").failToOption.value, None)
+      }
+    }
 
     "checkedT" - assertEq($("input[type=checkbox]", 1 of 2).checked, true)
     "checkedF" - assertEq($("input[type=checkbox]", 2 of 2).checked, false)

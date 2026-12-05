@@ -107,7 +107,19 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
     dom.innerText
 
   override def value: F[String] =
-    Option(dom.underlying.`val`()) orFail enrichErr(s".value failed on <${dom.getTagName}>.")
+    dom.getTagName.toLowerCase match {
+      case "textarea" =>
+        F.pass(dom.underlying.text())
+      case "input" | "button" =>
+        F.pass(dom.attr("value").getOrElse(""))
+      case "option" =>
+        F.pass(dom.attr("value").getOrElse(dom.innerText))
+      case "select" =>
+        F.map(selectedOption)(col =>
+          col.headOption.fold("")(o => o.getAttribute("value").getOrElse(o.innerText)))
+      case _ =>
+        dom.attr("value") orFail enrichErr(s".value failed on <${dom.getTagName}>.")
+    }
 
   override def checked: F[Boolean] =
     F pass dom.isSelected

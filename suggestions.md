@@ -6,37 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## High-Severity Bugs
 
-### 19. `DomZipperJsoupF.value` never fails on non-value elements (`orFail` is dead code) and returns `""` on `<select>`
-- **Location:** `dom-zipper-jsoup/src/main/scala/teststate/domzipper/jsoup/DomZipperJsoupF.scala:108-109`
-- **Current Code:**
-```scala
-  override def value: F[String] =
-    Option(dom.underlying.`val`()) orFail enrichErr(s".value failed on <${dom.getTagName}>.")
-```
-- **Issue:** In Jsoup, `Element.val()` returns `text()` for `<textarea>` and `attr("value")` for all other tags, and `Node.attr(key)` returns `""` (never `null`) when absent. Consequently:
-  1. `Option(dom.underlying.`val`())` is always `Some(...)`; `orFail enrichErr(...)` is dead code.
-  2. `$("form").failToEither.value` and `$("div").failToEither.value` silently return `Right("")`, whereas both `DomZipperJs` and `DomZipperSelenium` fail with `Left(".value failed on ...")`.
-  3. On `<select><option value="saab" selected>Saab</option></select>`, `DomZipperJsoup.value` returns `""`, whereas both `DomZipperJs` and `DomZipperSelenium` return `"saab"`.
-- **Proposed Change:**
-```scala
-  override def value: F[String] =
-    dom.getTagName.toLowerCase match {
-      case "textarea" =>
-        F.pass(dom.underlying.text())
-      case "input" | "button" =>
-        F.pass(dom.underlying.attr("value"))
-      case "option" =>
-        F.pass(dom.attr("value").getOrElse(dom.innerText))
-      case "select" =>
-        F.map(selectedOption)(col =>
-          col.headOption.fold("")(o => o.getAttribute("value").getOrElse(o.innerText)))
-      case _ =>
-        dom.attr("value") orFail enrichErr(s".value failed on <${dom.getTagName}>.")
-    }
-```
-
----
-
 ### 20. `DomZipperJsF.value` throws `ClassCastException` on elements with numeric `.value` (`<li>`, `<progress>`, `<meter>`)
 - **Location:** `dom-zipper/js/src/main/scala/teststate/domzipper/DomZipperJsF.scala:131-132`
 - **Current Code:**
