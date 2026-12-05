@@ -6,28 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 22. `Runner` stores mutable `stats` in an instance `var`, causing a data race if a lazy `F[Report[E]]` is executed concurrently
-- **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:252-256, 342-347`
-- **Current Code:**
-```scala
-  def run[F[_], R, O, S, E](test: Test[F, R, O, S, E])
-                           (initialState: S, refFn: () => R, callbacks: Option[RunCallbacks[F, R, O, S, E]]): F[Report[E]] = {
-    val runner = new Runner[F, R, O, S, E](test.retryPolicy, callbacks)(test.executionModel, test.attempt)
-    runner.run(test)(initialState, refFn)
-  }
-...
-  private implicit var stats: Stats.Mutable = _
-
-  def run(test: Test)(initialState: S, refFn: () => R): F[Report[E]] =
-    EM flatten EM.point {
-      stats = new Stats.Mutable
-      stats.startTimer()
-```
-- **Issue:** `Runner.run` constructs a single `Runner` instance outside `EM.point`. If a caller uses a lazy/reusable `F` (e.g., `cats.effect.IO` or `Thunk`) and runs the returned `F[Report[E]]` concurrently on two fibers/threads, both executions share and overwrite `runner.stats`, corrupting counts and timings.
-- **Proposed Change:** Remove `private implicit var stats: Stats.Mutable = _` from `Runner`; allocate `implicit val stats = new Stats.Mutable` locally inside `EM.point { ... }` (or instantiate a private per-run helper inside `EM.point`) and thread `stats` implicitly to the private helpers.
-
----
-
 ### 23. `Runner.postChecks` retries until policy exhaustion when an `Around.Delta` check already failed in `before`
 - **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:242-247, 413-428, 478-522`
 - **Current Code:**

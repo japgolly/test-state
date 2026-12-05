@@ -293,8 +293,11 @@ object Runner {
 
   def run[F[_], R, O, S, E](test: Test[F, R, O, S, E])
                            (initialState: S, refFn: () => R, callbacks: Option[Callbacks[F, R, O, S, E]]): F[Report[E]] = {
-    val runner = new Runner[F, R, O, S, E](test.retryPolicy, callbacks)(test.executionModel, test.attempt)
-    runner.run(test)(initialState, refFn)
+    val em = test.executionModel
+    em.flatten(em.point {
+      val runner = new Runner[F, R, O, S, E](test.retryPolicy, callbacks)(em, test.attempt)
+      runner.run(test)(initialState, refFn)
+    })
   }
 
   @inline implicit class RunnerTriExt[E, A](private val self: Tri[E, A]) extends AnyVal {
@@ -334,9 +337,7 @@ object Runner {
 
 // =====================================================================================================================
 
-/**
-  * Internal use only. Not thread-safe (due to mutable stats). Don't expose.
-  */
+/** Internal use only. One instance per run. Don't expose. */
 private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callbacks: Option[Callbacks[F, R, O, S, E]])
                                             (implicit EM: ExecutionModel[F], attempt: ErrorHandler[E]) {
   import Runner.{ActionResultF => _, _}
@@ -376,44 +377,42 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
   private def observeNoRetry(test: Test, ref: R): F[FE Or O] =
     EM.recover(EM.map(test.observer(ref))(_.leftMap(Failure NoCause _)))
 
-  private implicit var stats: Stats.Mutable = _
+  private implicit val stats: Stats.Mutable = new Stats.Mutable
 
-  def run(test: Test)(initialState: S, refFn: () => R): F[Report[E]] =
-    EM flatten EM.point {
-      stats = new Stats.Mutable
-      stats.startTimer()
+  def run(test: Test)(initialState: S, refFn: () => R): F[Report[E]] = {
+    stats.startTimer()
 
-      val refNoRetry: () => F[FE Or R] =
-        () => EM.point(attempt.attempt(refFn()))
+    val refNoRetry: () => F[FE Or R] =
+      () => EM.point(attempt.attempt(refFn()))
 
-      val refWithRetry: () => F[FE Or R] =
-        () => withRetryF[FE Or R](Retry.Scope.Reference, refNoRetry())(_.isLeft)
+    val refWithRetry: () => F[FE Or R] =
+      () => withRetryF[FE Or R](Retry.Scope.Reference, refNoRetry())(_.isLeft)
 
-      val history: F[H] =
-        EM.flatMap(refWithRetry()) {
-          case Right(ref) =>
-            EM.flatMap(observeWithRetry(test, ref)) {
-              case Right(obs) =>
-                val ros = new ROS(ref, obs, initialState)
-                EM.map(subtest(test, Sack.empty, refNoRetry, refWithRetry, ros, true))(_.history)
+    val history: F[H] =
+      EM.flatMap(refWithRetry()) {
+        case Right(ref) =>
+          EM.flatMap(observeWithRetry(test, ref)) {
+            case Right(obs) =>
+              val ros = new ROS(ref, obs, initialState)
+              EM.map(subtest(test, Sack.empty, refNoRetry, refWithRetry, ros, true))(_.history)
 
-              case Left(e) =>
-                val s = History.Step(Observation, Fail(e))
-                val h = History(History.parent(InitialState, History(s)))
-                EM pure h
-            }
+            case Left(e) =>
+              val s = History.Step(Observation, Fail(e))
+              val h = History(History.parent(InitialState, History(s)))
+              EM pure h
+          }
 
-          case Left(e) =>
-            val s = History.Step(Reference, Fail(e))
-            val h = History(History.parent(InitialState, History(s)))
-            EM pure h
-        }
-
-      EM.map(history) { h =>
-        stats.stopTimer()
-        Report(test.name, h, stats.result())
+        case Left(e) =>
+          val s = History.Step(Reference, Fail(e))
+          val h = History(History.parent(InitialState, History(s)))
+          EM pure h
       }
+
+    EM.map(history) { h =>
+      stats.stopTimer()
+      Report(test.name, h, stats.result())
     }
+  }
 
   /** First arg is step.failed */
   private type PostCheckFn = Boolean => ROS => HH
