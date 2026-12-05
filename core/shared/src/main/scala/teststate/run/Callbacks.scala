@@ -1,7 +1,9 @@
 package teststate.run
 
 import japgolly.microlibs.name_fn._
+import java.io.PrintStream
 import java.time.Duration
+import scala.jdk.DurationConverters._
 import teststate.data._
 import teststate.typeclass._
 
@@ -76,6 +78,36 @@ object Callbacks {
             f(ros, n, oe, dur)
           }
         })
+
+      /** Logs the action and its duration after it completes.
+        *
+        *  @since 3.3.0 */
+      def logAfter: Callbacks[F, R, O, S, E] =
+        logAfter()
+
+      /** Logs the action and its duration after it completes.
+        *
+        * @since 3.3.0
+        */
+      def logAfter(colour: Boolean = true, out: PrintStream = System.out): Callbacks[F, R, O, S, E] = {
+        var reset = "\u001b[0m"
+        var green = "\u001b[92m"
+        var red   = "\u001b[91m"
+        var grey  = "\u001b[90m"
+        if (!colour) {
+          reset = ""
+          green = ""
+          red   = ""
+          grey  = ""
+        }
+        val ok = s"$green✓$reset"
+        val ko = s"$red✘$reset"
+        timed((_, name, oe, dur) => F.point {
+          val icon = if (oe.isEmpty) ok else ko
+          val durStr = ReportFormat.Default.StatsFormat.sec1(dur.toScala)
+          out.println(s"$icon ${name.value} $grey$durStr$reset")
+        })
+      }
     }
   }
 

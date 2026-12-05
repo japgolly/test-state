@@ -42,6 +42,7 @@ object SeleniumExample extends TestSuite {
       .withoutState
       .withRef(driver)
       .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
+      // .withCallbacks(dsl.callbacks.aroundActions.logAfter)
       .run()
     driver.quit()
     report.assert()
