@@ -89,23 +89,26 @@ object Callbacks {
         *
         * @since 3.3.0
         */
-      def logAfter(colour: Boolean = true, out: PrintStream = System.out): Callbacks[F, R, O, S, E] = {
+      def logAfter(colour: Boolean = true, logState: Boolean = true, out: PrintStream = System.out): Callbacks[F, R, O, S, E] = {
         var reset = "\u001b[0m"
         var green = "\u001b[92m"
         var red   = "\u001b[91m"
+        var blue  = "\u001b[34m"
         var grey  = "\u001b[90m"
         if (!colour) {
           reset = ""
           green = ""
           red   = ""
+          blue  = ""
           grey  = ""
         }
         val ok = s"$green✓$reset"
         val ko = s"$red✘$reset"
-        timed((_, name, oe, dur) => F.point {
+        timed((ros, name, oe, dur) => F.point {
           val icon = if (oe.isEmpty) ok else ko
           val durStr = ReportFormat.Default.StatsFormat.sec1(dur.toScala)
-          out.println(s"$icon ${name.value} $grey$durStr$reset")
+          val state = if (!logState || () == ros.state) "" else s" $blue${ros.state}$reset"
+          out.println(s"$icon ${name.value} $grey$durStr$reset$state")
         })
       }
     }
