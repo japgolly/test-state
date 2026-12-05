@@ -764,11 +764,34 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                     }
 
                   // ===================================================================================================
-                  case Action.Group(actions, cond) =>
+                  case Action.Group(actions, cond, modState) =>
 
                     def run(ros: ROS, postCheckFn: PostCheckFn): F[(H, ROS, HH)] =
-                      EM.flatMap(start(actions, ros))(childResults =>
-                        retryPostChecks(childResults.history, childResults.ros, postCheckFn, reObserve))
+                      EM.flatMap(start(actions, ros)) { childResults =>
+                        if (childResults.failed || modState.isEmpty)
+                          retryPostChecks(childResults.history, childResults.ros, postCheckFn, reObserve)
+                        else {
+                          val mod = modState.get
+                          def evalModState(r: ROS): FE Or ROS =
+                            attempt.attempt(mod(r.obs, r.state)) match {
+                              case Right(Right(s2)) => Right(r.withState(s2))
+                              case Right(Left(e))   => Left(Failure NoCause e)
+                              case Left(fe)         => Left(fe)
+                            }
+                          def retryModState(last: FE Or ROS): F[FE Or ROS] =
+                            EM.map(reObserve()) {
+                              case Right((r, o)) => evalModState(ROS(r, o, childResults.ros.state))
+                              case Left(_)       => last
+                            }
+                          EM.flatMap(_withRetryFI(Retry.Scope.PostAction, evalModState(childResults.ros))(retryModState, _.isLeft)) {
+                            case Right(ros2) =>
+                              retryPostChecks(childResults.history, ros2, postCheckFn, reObserve)
+                            case Left(fe) =>
+                              val failHist = childResults.history :+ History.Step(UpdateState, Fail(fe))
+                              EM.pure((failHist, childResults.ros, PostCheckResults.empty))
+                          }
+                        }
+                      }
 
                     // Retry here doesn't make sense. This bit is pure and deterministic
                     attempt.attempt(cond.permit(p.ros)) match {

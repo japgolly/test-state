@@ -42,13 +42,14 @@ object Action {
       apply[F, R, O, S, E](run, Group.Cond.always)
   }
 
-  final case class Group[F[_], R, O, S, E](actions: Actions[F, R, O, S, E],
-                                           cond: Group.Cond[R, O, S, E]) extends Inner[F, R, O, S, E]
+  final case class Group[F[_], R, O, S, E](actions : Actions[F, R, O, S, E],
+                                           cond    : Group.Cond[R, O, S, E],
+                                           modState: Option[(O, S) => E Or S] = None) extends Inner[F, R, O, S, E]
 
   object Group {
 
     def lift[F[_], R, O, S, E](actions: Actions[F, R, O, S, E]): Group[F, R, O, S, E] =
-      apply[F, R, O, S, E](actions, Cond.always)
+      apply[F, R, O, S, E](actions, Cond.always, None)
 
     final case class Cond[-R, -O, -S, +E](permit: ROS[R, O, S] => E Or Boolean) extends AnyVal { self =>
 

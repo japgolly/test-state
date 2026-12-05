@@ -393,6 +393,73 @@ object RunnerTest extends TestSuite {
         assertEq(stateAfter, 1)
         assertEq(h.history.result, Result.Pass)
       }
+
+      "productLastSkippedUpdatesState" - {
+        var ran1 = false
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Unit, Int]
+        val a1 = dsl.action("A1")(_ => ran1 = true)
+        val a2 = dsl.action("A2")(_ => ()).when(_ => false)
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val prod = (a1 >> a2).updateState(_ + 1)
+        val h = Plan.action(prod >> a3).withoutObserver.withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(ran1, true)
+        assertEq(stateAfter, 1)
+      }
+
+      "groupLastSkippedUpdatesStateBeforePostChecks" - {
+        var obs = 10
+        var ran1 = false
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Int, Int]
+        val state = dsl.focus("state").value(_.state)
+        val a1 = dsl.action("A1")(_ => { ran1 = true; obs = 20 })
+        val a2 = dsl.action("A2")(_ => ()).skip
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val g = (a1 >> a2).group("G").updateStateBy(os => os.state + os.obs) +> state.assert(20)
+        val h = Plan.action(g >> a3).withObserver(dsl.observer watch obs).withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(ran1, true)
+        assertEq(stateAfter, 20)
+        assertEq(h.history.result, Result.Pass)
+      }
+
+      "groupAllSkippedStillUpdatesState" - {
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Unit, Int]
+        val a1 = dsl.action("A1")(_ => ()).skip
+        val a2 = dsl.action("A2")(_ => ()).skip
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val g = (a1 >> a2).group("G").updateState(_ + 1)
+        val h = Plan.action(g >> a3).withoutObserver.withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(stateAfter, 1)
+      }
+
+      "groupConditionSkippedDoesNotUpdateState" - {
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Unit, Int]
+        val a1 = dsl.action("A1")(_ => ())
+        val a2 = dsl.action("A2")(_ => ()).skip
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val g = (a1 >> a2).group("G").when(_ => false).updateState(_ + 1)
+        val h = Plan.action(g >> a3).withoutObserver.withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(stateAfter, 0)
+      }
+
+      "productAllSkippedStillUpdatesState" - {
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Unit, Int]
+        val a1 = dsl.action("A1")(_ => ()).skip
+        val a2 = dsl.action("A2")(_ => ()).skip
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val prod = (a1 >> a2).updateState(_ + 1)
+        val h = Plan.action(prod >> a3).withoutObserver.withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(stateAfter, 1)
+      }
     }
 
     "skip" - {

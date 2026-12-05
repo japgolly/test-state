@@ -6,38 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 24. `ActionOps.modS` (`updateState*`) silently drops the state update when the last action in a `Product` or `Group` is skipped (and uses `em.point` instead of `em.pure`)
-- **Location:** `core/shared/src/main/scala/teststate/core/ActionOps.scala:278-287, 367-386`
-- **Current Code:**
-```scala
-        override def modS[F[_], R, O, S, E](actions: Actions[F, R, O, S, E])(name: Option[String], f: O => S => E Or S)(implicit em: ExecutionModel[F]) =
-          actions match {
-            case Value(v)         => Value(v.map(_.modS(name, f)))
-            case CoProduct(nf, p) => CoProduct(nf, ros => p(ros).modS(name, f))
-            case Product(ss) =>
-              if (ss.isEmpty)
-                name match {
-                  case Some(n) =>
-                    val inner = Action.Single[F, R, O, S, E] { ros =>
-                      val s0 = ros.state
-                      Some(() => em.point(Right((o: O) => f(o)(s0))))
-                    }
-                    val action = Action.liftInner(inner)(n)
-                    Product(Vector.empty :+ action)
-                  case None =>
-                    Sack.empty
-                }
-              else
-                Product(ss.init :+ ss.last.modS(name, f))
-          }
-```
-- **Issue:**
-  1. For `(a1 >> a2.when(_ => false)).updateState(_ + 1)` or `(a1 >> a2.skip).group("G").updateState(_ + 1)`, `modS` attaches the update exclusively to `ss.last` (`a2`). Because `a2` is skipped (`None`), `None.map(...)` is `None`, so the state update is silently dropped even though `a1` executed and passed.
-  2. Line 377 uses `em.point(...)` instead of `em.pure(...)` (contrast `Action.Single.empty` line 31), scheduling an unnecessary `Future` task just to return a pure function.
-- **Proposed Change:** Change line 377 from `em.point` to `em.pure`. For `Product(ss)` with `ss.length > 1` and `Group`, either support a post-group state update on `Action.Group` (applied by `Runner` if any child passed, before post-checks/invariants, preserving existing report formatting with no extra step) or append an explicit state-update step when `ss.last` may be skipped.
-
----
-
 ### 25. `PointOps.beforeAndAfter` duplicates `CoProduct` evaluation and produces duplicate errors/checks
 - **Location:** `core/shared/src/main/scala/teststate/core/PointOps.scala:19-20`
 - **Current Code:**

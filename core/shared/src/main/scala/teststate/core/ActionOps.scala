@@ -221,10 +221,10 @@ object ActionOps {
 
         override def mapR[F[_], R, O, S, E, X](x: Inner[F, R, O, S, E])(f: X => R) =
           x match {
-            case Single (r)       => Single (i => r(i mapR f))
-            case Group  (a, c)    => Group  (a mapR f, c.mapR(f))
-            case SubTest(a, i, c) => SubTest(a mapR f, i, c.mapR(f))
-            case Loop   (r, c)    => Loop   (i => r(i mapR f).mapR(f), c.mapR(f))
+            case Single (r)        => Single (i => r(i mapR f))
+            case Group  (a, c, ms) => Group  (a mapR f, c.mapR(f), ms)
+            case SubTest(a, i, c)  => SubTest(a mapR f, i, c.mapR(f))
+            case Loop   (r, c)     => Loop   (i => r(i mapR f).mapR(f), c.mapR(f))
           }
 
         override def mapOS[F[_], R, O, S, E, X, Y](action: Inner[F, R, O, S, E])(f: X => O, g: Y => S)(h: (Y, S) => Y)(implicit em: ExecutionModel[F]) =
@@ -237,8 +237,11 @@ object ActionOps {
                   em.map(fn())(_.map(j => (x: X) => j(f(x)).map(s => h(s0, s)))))
               }
 
-            case Group(a, c) =>
-              Group(a.mapOS(f, g)(h), c.mapOS(f, g))
+            case Group(a, c, ms) =>
+              Group(
+                a.mapOS(f, g)(h),
+                c.mapOS(f, g),
+                ms.map(m => (x: X, y: Y) => m(f(x), g(y)).map(h(y, _))))
 
             case SubTest(a, i, c) =>
               SubTest(a.mapOS(f, g)(h), i.mapOS(f, g), c.mapOS(f, g))
@@ -249,10 +252,10 @@ object ActionOps {
 
         override def mapE[F[_], R, O, S, E, X](action: Inner[F, R, O, S, E])(f: E => X)(implicit em: ExecutionModel[F]) =
           action match {
-            case Single (r)       => Single(r(_).map(fn => () => em.map(fn())(_.bimap(f, _.andThen(_ leftMap f)))))
-            case Group  (a, c)    => Group(a mapE f, c mapE f)
-            case SubTest(a, i, c) => SubTest(a mapE f, i mapE f, c mapE f)
-            case Loop   (r, c)    => Loop(r(_).mapE(f), c mapE f)
+            case Single (r)        => Single(r(_).map(fn => () => em.map(fn())(_.bimap(f, _.andThen(_ leftMap f)))))
+            case Group  (a, c, ms) => Group(a mapE f, c mapE f, ms.map(m => (o: O, s: S) => m(o, s).leftMap(f)))
+            case SubTest(a, i, c)  => SubTest(a mapE f, i mapE f, c mapE f)
+            case Loop   (r, c)     => Loop(r(_).mapE(f), c mapE f)
           }
 
         override def pmapR[F[_], R, O, S, E, X](x: Inner[F, R, O, S, E])(f: X => E Or R)(implicit em: ExecutionModel[F]) =
@@ -260,8 +263,8 @@ object ActionOps {
             case Single(run) =>
               Single(ros => tryPrepare(f(ros.ref))(r => run(ros.withRef(r))))
 
-            case Group(a, c) =>
-              Group(a pmapR f, c pmapR f)
+            case Group(a, c, ms) =>
+              Group(a pmapR f, c pmapR f, ms)
 
             case SubTest(a, i, c) =>
               SubTest(a pmapR f, i, c pmapR f)
@@ -282,8 +285,8 @@ object ActionOps {
                 ros => tryPrepare(f(ros.obs))(o =>
                   run(ros.withObs(o)).map(fn => () => em.map(fn())(_.map(g => (x: X) => f(x) flatMap g)))))
 
-            case Group(a, c) =>
-              Group(a pmapO f, c pmapO f)
+            case Group(a, c, ms) =>
+              Group(a pmapO f, c pmapO f, ms.map(m => (x: X, s: S) => f(x).flatMap(m(_, s))))
 
             case SubTest(a, i, c) =>
               SubTest(a pmapO f, i pmapO f, c pmapO f)
@@ -305,8 +308,12 @@ object ActionOps {
                   _.map(g => (o: O) => g(o) flatMap m(o))
                 )))
 
-            case Group(a, c) =>
-              Group(a.modS(name, m), c)
+            case Group(a, c, ms) =>
+              val ms2: (O, S) => E Or S = ms match {
+                case None     => (o, s) => m(o)(s)
+                case Some(m0) => (o, s) => m0(o, s).flatMap(m(o))
+              }
+              Group(a, c, Some(ms2))
 
             case SubTest(a, i, c) =>
               SubTest(a.modS(name, m), i, c)
@@ -352,8 +359,8 @@ object ActionOps {
         override def nameTree[F[_], R, O, S, E](a: Outer[F, R, O, S, E]): VectorTree[String] = {
           val name = a.name(None).value
           a.inner match {
-            case Action.Single(_)      => VectorTree.one(name)
-            case Action.Group(a2, _)   => VectorTree.one(name, a2.nameTree)
+            case Action.Single(_)         => VectorTree.one(name)
+            case Action.Group(a2, _, _)   => VectorTree.one(name, a2.nameTree)
             case Action.SubTest(a2, _, _) => VectorTree.one(name, a2.nameTree)
             case Action.Loop(_, _)     => VectorTree.one(name)
           }
@@ -399,20 +406,20 @@ object ActionOps {
             case Value(v)         => Value(v.map(_.modS(name, f)))
             case CoProduct(nf, p) => CoProduct(nf, ros => p(ros).modS(name, f))
             case Product(ss) =>
-              if (ss.isEmpty)
+              if (ss.length == 1)
+                Product(Vector.empty :+ ss.head.modS(name, f))
+              else
                 name match {
                   case Some(n) =>
                     val inner = Action.Single[F, R, O, S, E] { ros =>
                       val s0 = ros.state
-                      Some(() => em.point(Right((o: O) => f(o)(s0))))
+                      Some(() => em.pure(Right((o: O) => f(o)(s0))))
                     }
                     val action = Action.liftInner(inner)(n)
-                    Product(Vector.empty :+ action)
+                    Product(ss :+ action)
                   case None =>
-                    Sack.empty
+                    if (ss.isEmpty) Sack.empty else Product(ss.init :+ ss.last.modS(name, f))
                 }
-              else
-                Product(ss.init :+ ss.last.modS(name, f))
           }
 
         override def times[F[_], R, O, S, E](actions: Actions[F, R, O, S, E])(n: Int) =
