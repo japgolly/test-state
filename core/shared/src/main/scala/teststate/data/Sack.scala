@@ -78,6 +78,25 @@ object Sack {
   implicit def sackInstanceConditionalR[A, B, I](implicit c: Conditional[B, I]): Conditional[Sack[A, B], I] =
     Conditional((s, f) => s.rmap(c.when(_, f)))
 
+  def conditionalE[A, B, E](c: Conditional[B, A],
+                            onSkip: NameFn[A] => Sack[A, NamedError[Failure[E]] Or B])
+                           : Conditional[Sack[A, NamedError[Failure[E]] Or B], A] =
+    Conditional { (s, f) =>
+      def go(s: Sack[A, NamedError[Failure[E]] Or B]): Sack[A, NamedError[Failure[E]] Or B] =
+        s match {
+          case v @ Value(Left(ne)) =>
+            val nf: NameFn[A] = NameFn.const(ne.name)
+            CoProduct(nf, (a: A) => if (f(a)) v else onSkip(nf))
+          case Value(Right(b)) =>
+            Value(Right(c.when(b, f)))
+          case Product(ss) =>
+            if (ss.isEmpty) empty else Product(ss.map(go))
+          case CoProduct(n, p) =>
+            CoProduct(n, (a: A) => if (f(a)) p(a) else onSkip(n))
+        }
+      go(s)
+    }
+
   implicit def sackInstanceDisplay[A, B](implicit display: Display[B]): Display[Sack[A, B]] =
     Display { sack =>
       val sb = new StringBuilder

@@ -201,6 +201,28 @@ object RunnerTest extends TestSuite {
           """.stripMargin)
       }
 
+      "refInitial" - {
+        val test = Plan.action(nop).withObserver(dsl.observer(_.s)).withoutState
+        assertRun(test.withLazyRef(sys error "ref boom").run(),
+          """
+            |✘ Initial state.
+            |  ✘ Reference -- java.lang.RuntimeException: ref boom
+            |Performed 0 actions, 0 checks.
+          """.stripMargin)
+      }
+
+      "refMidTest" - {
+        val test = Plan.action(nop).withObserver(dsl.observer(_.s)).withoutState
+        val refFn = delayCrash(1)((_: Unit) => newState)
+        assertRun(test.withRefByName(refFn(())).run(),
+          """
+            |✘ NOP
+            |  ✓ Action
+            |  ✘ Reference -- java.lang.RuntimeException: NO MORE!
+            |Performed 1 action, 0 checks.
+          """.stripMargin)
+      }
+
       "obsAround" - {
         class Yar {
           lazy val b: Boolean = throw new RuntimeException("aaaahhhh!")
@@ -213,10 +235,9 @@ object RunnerTest extends TestSuite {
         assertRun(test.withoutRef.run(),
           """
             |✘ NOP
-            |  ✓ Action
-            |  ✘ Post-conditions
+            |  ✘ Pre-conditions
             |    ✘ Blah should change. -- java.lang.RuntimeException: aaaahhhh!
-            |Performed 1 action, 1 check.
+            |Performed 0 actions, 1 check.
           """.stripMargin)
       }
 
@@ -275,22 +296,80 @@ object RunnerTest extends TestSuite {
       "groupConditionShortCircuit" - {
         var ran1 = false
         var ran2 = false
-        var nextCondEvaluated = false
+        var innerCondEvaluated = false
         val dsl = Dsl[Unit, Unit, Int]
         val a1 = dsl.action("A1")(_ => ran1 = true)
         val a2 = dsl.action("A2")(_ => ran2 = true)
         val g = (a1 >> a2).group("G")
-          .when(_ => false)
           .when(_ => {
-            nextCondEvaluated = true
+            innerCondEvaluated = true
             true
           })
+          .when(_ => false)
         val h = Plan.action(g).withoutObserver.withInitialState(0).withoutRef.run()
         assertEq(h.failure, None)
         assertEq(ran1, false)
         assertEq(ran2, false)
-        assertEq(nextCondEvaluated, false)
+        assertEq(innerCondEvaluated, false)
         assertEq(h.history.result, Result.Skip)
+      }
+
+      "groupConditionOuterFirst" - {
+        "pmapRGuardedByWhen" - {
+          val d = Dsl[Int, Unit, Unit]
+          var calls = 0
+          val act = d.action("Inc")(_ => calls += 1).times(2)
+            .pmapR[Option[Int]](_.toRight("missing"))
+            .when(_.ref.isDefined)
+
+          val rNone = Plan.action(act).withoutObserver.withoutState.withRef(None).run()
+          assertEq(rNone.failure, None)
+          assertEq(rNone.result, Result.Skip)
+          assertEq(calls, 0)
+
+          val rSome = Plan.action(act).withoutObserver.withoutState.withRef(Some(1)).run()
+          assertEq(rSome.failure, None)
+          assertEq(rSome.result, Result.Pass)
+          assertEq(calls, 2)
+        }
+
+        "pmapRSkip" - {
+          val d = Dsl[Int, Unit, Unit]
+          val act = d.action("Inc")(_ => ()).times(2)
+            .pmapR[Unit](_ => Left("err"))
+            .skip
+          val r = Plan.action(act).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r.failure, None)
+          assertEq(r.result, Result.Skip)
+        }
+
+        "whenBoomThenSkip" - {
+          val d = Dsl[Unit, Unit, Unit]
+          val g = (d.action("A1")(_ => ()) >> d.action("A2")(_ => ())).group("G")
+            .when(_ => sys.error("boom"))
+            .skip
+          val r = Plan.action(g).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r.failure, None)
+          assertEq(r.result, Result.Skip)
+        }
+
+        "loopPmapRAndWhenSkip" - {
+          val d = Dsl[Int, Unit, Unit]
+          val l1 = d.loop("L1")(_ => d.loop.break)
+            .pmapR[Unit](_ => Left("err"))
+            .skip
+          val r1 = Plan.action(l1).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r1.failure, None)
+          assertEq(r1.result, Result.Skip)
+
+          val d2 = Dsl[Unit, Unit, Unit]
+          val l2 = d2.loop("L2")(_ => d2.loop.break)
+            .when(_ => sys.error("boom"))
+            .skip
+          val r2 = Plan.action(l2).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r2.failure, None)
+          assertEq(r2.result, Result.Skip)
+        }
       }
 
       "groupPostObservation" - {
@@ -313,6 +392,73 @@ object RunnerTest extends TestSuite {
         assertEq(ran, true)
         assertEq(stateAfter, 1)
         assertEq(h.history.result, Result.Pass)
+      }
+
+      "productLastSkippedUpdatesState" - {
+        var ran1 = false
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Unit, Int]
+        val a1 = dsl.action("A1")(_ => ran1 = true)
+        val a2 = dsl.action("A2")(_ => ()).when(_ => false)
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val prod = (a1 >> a2).updateState(_ + 1)
+        val h = Plan.action(prod >> a3).withoutObserver.withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(ran1, true)
+        assertEq(stateAfter, 1)
+      }
+
+      "groupLastSkippedUpdatesStateBeforePostChecks" - {
+        var obs = 10
+        var ran1 = false
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Int, Int]
+        val state = dsl.focus("state").value(_.state)
+        val a1 = dsl.action("A1")(_ => { ran1 = true; obs = 20 })
+        val a2 = dsl.action("A2")(_ => ()).skip
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val g = (a1 >> a2).group("G").updateStateBy(os => os.state + os.obs) +> state.assert(20)
+        val h = Plan.action(g >> a3).withObserver(dsl.observer watch obs).withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(ran1, true)
+        assertEq(stateAfter, 20)
+        assertEq(h.history.result, Result.Pass)
+      }
+
+      "groupAllSkippedStillUpdatesState" - {
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Unit, Int]
+        val a1 = dsl.action("A1")(_ => ()).skip
+        val a2 = dsl.action("A2")(_ => ()).skip
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val g = (a1 >> a2).group("G").updateState(_ + 1)
+        val h = Plan.action(g >> a3).withoutObserver.withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(stateAfter, 1)
+      }
+
+      "groupConditionSkippedDoesNotUpdateState" - {
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Unit, Int]
+        val a1 = dsl.action("A1")(_ => ())
+        val a2 = dsl.action("A2")(_ => ()).skip
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val g = (a1 >> a2).group("G").when(_ => false).updateState(_ + 1)
+        val h = Plan.action(g >> a3).withoutObserver.withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(stateAfter, 0)
+      }
+
+      "productAllSkippedStillUpdatesState" - {
+        var stateAfter = -1
+        val dsl = Dsl[Unit, Unit, Int]
+        val a1 = dsl.action("A1")(_ => ()).skip
+        val a2 = dsl.action("A2")(_ => ()).skip
+        val a3 = dsl.action("A3")(ros => stateAfter = ros.state)
+        val prod = (a1 >> a2).updateState(_ + 1)
+        val h = Plan.action(prod >> a3).withoutObserver.withInitialState(0).withoutRef.run()
+        assertEq(h.failure, None)
+        assertEq(stateAfter, 1)
       }
     }
 
@@ -340,6 +486,215 @@ object RunnerTest extends TestSuite {
         val test = Plan.action(a(1) addCheck c.beforeAndAfter addCheck d).withObserver(dsl.observer(_.s)).withoutState
         test.withRef(newState).run()
         assertEq(i, 0)
+      }
+
+      "fail" - {
+        "skip" - {
+          var errEvaluated = false
+          val a = dsl.fail("Should skip") { errEvaluated = true; "boom" }.skip
+          val r = Plan.action(a).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(errEvaluated, false)
+          assertEq(r.result, Result.Skip)
+          assertEq(r.stats.performedActions, 0)
+          assertRun(r,
+            """
+              |- Should skip
+              |- All skipped.
+            """.stripMargin)
+        }
+
+        "whenFalse" - {
+          var errEvaluated = false
+          val a = dsl.fail("Should skip") { errEvaluated = true; "boom" }.when(_ => false)
+          val r = Plan.action(a).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(errEvaluated, false)
+          assertEq(r.result, Result.Skip)
+          assertEq(r.stats.performedActions, 0)
+          assertRun(r,
+            """
+              |- Should skip
+              |- All skipped.
+            """.stripMargin)
+        }
+
+        "unlessTrue" - {
+          var errEvaluated = false
+          val a = dsl.fail("Should skip") { errEvaluated = true; "boom" }.unless(_ => true)
+          val r = Plan.action(a).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(errEvaluated, false)
+          assertEq(r.result, Result.Skip)
+          assertEq(r.stats.performedActions, 0)
+          assertRun(r,
+            """
+              |- Should skip
+              |- All skipped.
+            """.stripMargin)
+        }
+
+        "whenTrue" - {
+          val a = dsl.fail("Should fail")("boom").when(_ => true)
+          val r = Plan.action(a).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(r.failed, true)
+          assertRun(r,
+            """
+              |✘ Should fail -- boom
+              |Performed 0 actions, 0 checks.
+            """.stripMargin)
+        }
+      }
+
+      "chooseActionWhenGuardsChooser" - {
+        val d = Dsl[Unit, Vector[String], Unit]
+        var chooserCalled = false
+        var picked = Option.empty[String]
+        val pick = d.chooseAction("Pick") { ros =>
+          chooserCalled = true
+          val h = ros.obs.head // throws NoSuchElementException if unguarded on empty obs
+          d.action(s"Pick $h")(_ => picked = Some(h))
+        }.when(_.obs.nonEmpty)
+
+        "emptySkipped" - {
+          val r = Plan.action(pick).withObserver(d.observer.watch(Vector.empty[String])).withoutState.withoutRef.run()
+          assertEq(chooserCalled, false)
+          assertEq(picked, None)
+          assertEq(r.result, Result.Skip)
+          assertEq(r.stats.performedActions, 0)
+          assertRun(r,
+            """
+              |- Pick
+              |- All skipped.
+            """.stripMargin)
+        }
+
+        "nonEmptyRuns" - {
+          val r = Plan.action(pick).withObserver(d.observer.watch(Vector("a", "b"))).withoutState.withoutRef.run()
+          assertEq(chooserCalled, true)
+          assertEq(picked, Some("a"))
+          assertEq(r.result, Result.Pass)
+          assertEq(r.stats.performedActions, 1)
+          assertRun(r,
+            """
+              |✓ Pick a
+              |✓ All pass.
+              |Performed 1 action, 0 checks.
+            """.stripMargin)
+        }
+      }
+
+      "chooseActionEmptySkip" - {
+        var chooserCalled = false
+        val a = dsl.chooseAction("Empty") { _ =>
+          chooserCalled = true
+          dsl.emptyAction
+        }.skip
+        val r = Plan.action(a).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+        assertEq(chooserCalled, false)
+        assertEq(r.result, Result.Skip)
+        assertEq(r.stats.performedActions, 0)
+        assertRun(r,
+          """
+            |- Empty
+            |- All skipped.
+          """.stripMargin)
+      }
+
+      "chooseChecksSkip" - {
+        var calls = 0
+        val inv1 = dsl.chooseInvariant("Inv") { _ => calls += 1; sys.error("inv boom") }.skip
+        val inv2 = dsl.chooseInvariantAttempt("InvA") { _ => calls += 1; Left("inv err") }.when(_ => false)
+        val pt1  = dsl.choosePoint("Pt") { _ => calls += 1; sys.error("pt boom") }.skip
+        val pt2  = dsl.choosePointAttempt("PtA") { _ => calls += 1; Left("pt err") }.when(_ => false)
+        val ar1  = dsl.chooseAround("Ar") { _ => calls += 1; sys.error("ar boom") }.skip
+        val ar2  = dsl.chooseAroundAttempt("ArA") { _ => calls += 1; Left("ar err") }.when(_ => false)
+        val act  = nop.addCheck(pt1.beforeAndAfter).addCheck(pt2.after).addCheck(ar1).addCheck(ar2)
+        val r    = Plan(act, inv1 & inv2).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+        assertEq(calls, 0)
+        assertEq(r.failed, false)
+        assertEq(r.result, Result.Pass)
+        assertEq(r.stats.performedActions, 1)
+        assertEq(r.stats.performedChecks, 0)
+      }
+
+      "chooseActionWhenEvaluatedOnce" - {
+        val d = Dsl[Unit, Int, Unit]
+        var state = 0
+        var condCalls = 0
+        var ranA1 = false
+        var ranA2 = false
+        val a1 = d.action("A1")(_ => { ranA1 = true; state = 1 })
+        val a2 = d.action("A2")(_ => { ranA2 = true })
+        val pick = d.chooseAction("Pick")(_ => a1 >> a2).when { ros =>
+          condCalls += 1
+          ros.obs == 0
+        }
+        val r = Plan.action(pick).withObserver(d.observer.watch(state)).withoutState.withoutRef.run()
+        assertEq(condCalls, 1)
+        assertEq(ranA1, true)
+        assertEq(ranA2, true)
+        assertEq(r.result, Result.Pass)
+        assertEq(r.stats.performedActions, 2)
+      }
+
+      "subTest" - {
+        "skipSkipsChecksAndInvariants" - {
+          var preRan  = false
+          var invRan  = false
+          var actRan  = false
+          var postRan = false
+          val pre  = dsl.test("Pre")  { _ => preRan  = true; false }
+          val inv  = dsl.test("Inv")  { _ => invRan  = true; false }
+          val act  = dsl.action("A")  { _ => actRan  = true }
+          val post = dsl.test("Post") { _ => postRan = true; false }
+          val sub  = (pre +> Plan(act, inv).asAction("Sub") +> post).skip
+          val r    = Plan.action(sub).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(preRan, false)
+          assertEq(invRan, false)
+          assertEq(actRan, false)
+          assertEq(postRan, false)
+          assertEq(r.result, Result.Skip)
+          assertEq(r.stats.performedActions, 0)
+          assertEq(r.stats.performedChecks, 0)
+          assertRun(r,
+            """
+              |- Sub
+              |- All skipped.
+            """.stripMargin)
+        }
+
+        "whenFalseWithPassingChecksReportsSkip" - {
+          val pre  = dsl.test("Pre")(_ => true)
+          val inv  = dsl.test("Inv")(_ => true)
+          val post = dsl.test("Post")(_ => true)
+          val sub  = (pre +> Plan(nop, inv).asAction("Sub") +> post).when(_ => false)
+          val r    = Plan.action(sub).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(r.result, Result.Skip)
+          assertEq(r.stats.performedActions, 0)
+          assertEq(r.stats.performedChecks, 0)
+          assertRun(r,
+            """
+              |- Sub
+              |- All skipped.
+            """.stripMargin)
+        }
+
+        "whenEvaluatedOnceBeforeSubTest" - {
+          val d = Dsl[Unit, Unit, Int]
+          var condCalls = 0
+          var ran1 = false
+          var ran2 = false
+          val a1 = d.action("A1")(_ => ran1 = true).updateState(_ + 1)
+          val a2 = d.action("A2")(_ => ran2 = true)
+          val sub = Plan.action(a1 >> a2).asAction("Sub").when { ros =>
+            condCalls += 1
+            ros.state == 0
+          }
+          val r = Plan.action(sub).withoutObserver.withInitialState(0).withoutRef.run()
+          assertEq(condCalls, 1)
+          assertEq(ran1, true)
+          assertEq(ran2, true)
+          assertEq(r.result, Result.Pass)
+          assertEq(r.stats.performedActions, 2)
+        }
       }
     }
 
@@ -393,6 +748,49 @@ object RunnerTest extends TestSuite {
             |✓ All pass.
             |Performed 2 actions, 3 checks.
           """.stripMargin)
+      }
+
+      "actionAddCheck" - {
+        "multiAction" - {
+          val d = Dsl[Unit, Int, Unit]
+          var x = 0
+          var preCalls = 0
+          var postCalls = 0
+          val a1 = d.action("A1")(_ => x += 1)
+          val a2 = d.action("A2")(_ => x += 1)
+          val pre = d.test("Pre") { os => preCalls += 1; os.obs == 0 }
+          val post = d.test("Post") { os => postCalls += 1; os.obs == 2 }
+          val delta = d.focus("x").value(_.obs).assert.increaseBy(2)
+          val chosen = pre +> d.chooseAction("Do both")(_ => a1 >> a2) +> post +> delta
+          val r = Plan.action(chosen).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+          assertEq(r.result, Result.Pass)
+          assertEq(preCalls, 1)
+          assertEq(postCalls, 1)
+          assertEq(r.stats.performedActions, 2)
+          assertEq(r.stats.performedChecks, 3)
+        }
+
+        "emptyChoice" - {
+          var checkCalls = 0
+          val check = dsl.test("Check") { _ => checkCalls += 1; false }
+          val chosen = dsl.chooseAction("Maybe")(_ => dsl.emptyAction) +> check
+          val r = Plan.action(chosen).withObserver(dsl.observer(_.s)).withoutState.withRef(newState).run()
+          assertEq(checkCalls, 1)
+          assertEq(r.failed, true)
+          assertEq(r.stats.performedChecks, 1)
+        }
+
+        "nestedChoice" - {
+          val d = Dsl[Unit, Int, Unit]
+          var x = 0
+          val a1 = d.action("A1")(_ => x += 1)
+          val a2 = d.action("A2")(_ => x += 1)
+          val nested = d.chooseAction("Outer")(_ => d.chooseAction("Inner")(_ => a1 >> a2)) +> d.focus("x").value(_.obs).assert.increaseBy(2)
+          val r = Plan.action(nested).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+          assertEq(r.result, Result.Pass)
+          assertEq(r.stats.performedActions, 2)
+          assertEq(r.stats.performedChecks, 1)
+        }
       }
     }
 
@@ -464,7 +862,7 @@ object RunnerTest extends TestSuite {
         val check = dsl.around("Recorded pre-state")(os => {
           assert(!actionRan)
           os.obs
-        })((os, before) => {
+        })((before, os) => {
           assert(actionRan)
           if (before == 0 && os.obs == 1) None else Some(s"Expected 0 -> 1, got $before -> ${os.obs}")
         })
@@ -579,7 +977,7 @@ object RunnerTest extends TestSuite {
       import teststate.data.{Left => OrLeft, Or}
 
       type Thunk[A] = () => A
-      def mkThunkEM(clock: () => Long): ExecutionModel[Thunk] = new ExecutionModel[Thunk] {
+      def mkThunkEM(clock: () => Long, onSchedule: Instant => Unit = _ => ()): ExecutionModel[Thunk] = new ExecutionModel[Thunk] {
         override def point[A](a: => A): Thunk[A] = () => a
         override def pure[A](a: A): Thunk[A] = () => a
         override def map[A, B](fa: Thunk[A])(f: A => B): Thunk[B] = () => f(fa())
@@ -591,7 +989,10 @@ object RunnerTest extends TestSuite {
         override def recover[E, A](f: => Thunk[Failure[E] Or A])(implicit attempt: ErrorHandler[E]): Thunk[Failure[E] Or A] = () =>
           attempt.recover(f(), OrLeft(_))
         override def now: Thunk[Instant] = () => Instant.ofEpochMilli(clock())
-        override def schedule[A](task: => Thunk[A], startAt: Instant): Thunk[A] = () => task()
+        override def schedule[A](task: => Thunk[A], startAt: Instant): Thunk[A] = () => {
+          onSchedule(startAt)
+          task()
+        }
         override def doFinally[A, B](main: => Thunk[A], last: => Thunk[B]): Thunk[A] = () =>
           try main() finally { val _ = last() }
       }
@@ -630,6 +1031,31 @@ object RunnerTest extends TestSuite {
 
         assert(!report.failed)
         assertEq(measuredMs, Some(250L))
+      }
+
+      "refRetryUsesExecutionModelSchedule" - {
+        import scala.concurrent.duration._
+        var scheduleCalls = 0
+        var refAttempts = 0
+        implicit val em: ExecutionModel[Thunk] = mkThunkEM(() => 1000L, _ => scheduleCalls += 1)
+
+        val d = Dsl.full[Thunk, Int, Int, Unit, String]
+        val act = d.action("act")(_ => () => ())
+        val policy = Retry.Policy.fixedIntervalAndAttempts(10.millis, 3)
+        val report = Plan.action(act)
+          .withObserver(d.observer.pure(identity))
+          .withoutState
+          .withRetryPolicy(policy)
+          .withLazyRef {
+            refAttempts += 1
+            if (refAttempts < 3) sys.error("not ready") else 42
+          }
+          .run()()
+
+        assert(!report.failed)
+        assertEq(refAttempts, 3)
+        assertEq(scheduleCalls, 2)
+        assertEq(report.stats.retries, 2)
       }
     }
 

@@ -22,9 +22,12 @@ object SeleniumTodoTest extends TestSuite {
         .withObserver(observer)
         .withRef(driver)
         .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
+        .withCallbacks(dsl.callbacks.aroundActions.logAfter)
         .run()
-    } finally
+    } finally {
       driver.quit()
+      println()
+    }
   }
 
   override def tests = Tests {

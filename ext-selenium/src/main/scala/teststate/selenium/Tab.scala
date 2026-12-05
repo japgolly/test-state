@@ -2,9 +2,11 @@ package teststate.selenium
 
 import org.openqa.selenium.WebDriver
 import scala.concurrent.duration.Duration
+import scala.util.control.NonFatal
 import teststate.data.Id
 import teststate.selenium.Internal._
 import teststate.typeclass.ExecutionModel
+import teststate.util.Mutex
 
 /** Access to a specific tab in a browser.
   *
@@ -53,6 +55,7 @@ object Tab {
     new Tab[D] {
       import tabSupport.TabHandle
 
+      private val stateLock   = new AnyRef
       private var tab         = Option.empty[TabHandle]
       private var closed      = false
       private var onFirstUse  = Option.empty[D => ProcMod]
@@ -64,26 +67,32 @@ object Tab {
       private def prepareWithoutLocking(): (D, Option[D => ProcMod]) = {
         implicit def d: D = driver
 
-        if (closed)
-          throw new TabAlreadyClosed()
+        val existingTab = stateLock.synchronized {
+          if (closed)
+            throw new TabAlreadyClosed()
+          tab
+        }
 
-        val firstMod: Option[D => ProcMod] =
-          tab match {
+        val (firstMod, eachMod) =
+          existingTab match {
             case Some(t) =>
               tabSupport.activate(t)
-              None
+              val each = stateLock.synchronized(onEachUse)
+              (None, each)
             case None =>
               val t = tabSupport.open(rootTab)
               // No need to call tabSupport.activate(t) here because tabSupport.open() already activates the new tab
-              tab = Some(t)
-              onFirstUse
+              stateLock.synchronized {
+                tab = Some(t)
+                (onFirstUse, onEachUse)
+              }
           }
 
         val mod: Option[D => ProcMod] =
-          (firstMod, onEachUse) match {
+          (firstMod, eachMod) match {
             case (Some(f), Some(e)) => Some(d => f(d).andThen(e(d)))
             case (Some(_), None)    => firstMod
-            case (None, Some(_))    => onEachUse
+            case (None, Some(_))    => eachMod
             case (None, None)       => None
           }
 
@@ -114,39 +123,78 @@ object Tab {
       }
 
       override def closeTab(): Boolean = {
+        var primaryError: Throwable = null
+        def recordError(e: Throwable): Unit =
+          if (primaryError eq null)
+            primaryError = e
+          else if (primaryError ne e)
+            primaryError.addSuppressed(e)
+
         // Close the tab with lock held
         val callback = mutex {
-          val affect = !closed
-          if (affect) {
-            implicit def d: D = driver
-            for (t <- tab) {
-              if (beforeClose ne doNothing1) {
-                tabSupport.activate(t)
-                beforeClose(d)
+          val init = stateLock.synchronized {
+            if (closed) None else Some((tab, beforeClose))
+          }
+          init match {
+            case Some((curTab, beforeCloseFn)) =>
+              implicit def d: D = driver
+              var afterCloseFn: D => Unit = doNothing1
+              var afterClosedFn: () => Unit = doNothing0
+              try {
+                for (t <- curTab) {
+                  if (beforeCloseFn ne doNothing1) {
+                    try {
+                      tabSupport.activate(t)
+                      beforeCloseFn(d)
+                    } catch {
+                      case NonFatal(e) => recordError(e)
+                    }
+                  }
+                  try {
+                    tabSupport.activate(t)
+                    tabSupport.closeActive()
+                  } catch {
+                    case NonFatal(e) => recordError(e)
+                  }
+                }
+              } finally {
+                stateLock.synchronized {
+                  closed = true
+                  tab = None
+                  afterCloseFn = afterClose
+                  afterClosedFn = afterClosed
+                }
               }
-              tabSupport.activate(t)
-              tabSupport.closeActive()
-            }
-            closed = true
-            tab = None
-            afterClose(d)
-            afterClosed
-          } else
-            null
+              if (afterCloseFn ne doNothing1) {
+                try afterCloseFn(d) catch {
+                  case NonFatal(e) => recordError(e)
+                }
+              }
+              afterClosedFn
+            case None =>
+              null
+          }
         }
 
         // Run the afterClosed callback without the browser lock
         if (callback eq null)
           false
         else {
-          if (callback ne doNothing0)
-            callback()
+          if (callback ne doNothing0) {
+            try callback() catch {
+              case NonFatal(e) => recordError(e)
+            }
+          }
+          if (primaryError ne null)
+            throw primaryError
           true
         }
       }
 
       override def aroundFirstUse(around: D => Tab.ProcMod): this.type =
-        mutex {
+        stateLock.synchronized {
+          if (closed)
+            throw new TabAlreadyClosed()
           if (tab.isDefined)
             sys.error("Attempting to add a {before,after,around}FirstUse callback to a tab after its first use.")
           onFirstUse = Some(mergeProcMods(onFirstUse, around))
@@ -154,25 +202,25 @@ object Tab {
         }
 
       override def aroundEachUse(around: D => Tab.ProcMod): this.type =
-        mutex {
+        stateLock.synchronized {
           onEachUse = Some(mergeProcMods(onEachUse, around))
           this
         }
 
       override def beforeClose(callback: D => Unit): this.type =
-        mutex {
+        stateLock.synchronized {
           beforeClose = beforeClose >> callback
           this
         }
 
       override def afterClose(callback: D => Unit): this.type =
-        mutex {
+        stateLock.synchronized {
           afterClose = afterClose >> callback
           this
         }
 
       override def afterClosed(callback: => Unit): this.type =
-        mutex {
+        stateLock.synchronized {
           afterClosed = afterClosed >> callback
           this
         }

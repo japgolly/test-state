@@ -26,9 +26,12 @@ object PlaywrightTodoTest extends TestSuite {
         .withObserver(observer)
         .withRef(page)
         .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
+        .withCallbacks(dsl.callbacks.aroundActions.logAfter)
         .run()
-    } finally
+    } finally {
       playwright.close()
+      println()
+    }
   }
 
   override def tests = Tests {

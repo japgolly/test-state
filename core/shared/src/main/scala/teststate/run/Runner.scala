@@ -31,6 +31,7 @@ object Runner {
   val PostName      : Name = "Post-conditions"
   val InvariantsName: Name = "Invariants"
 
+  val Reference    = "Reference"
   val Observation  = "Observation"
   val UpdateState  = "Update expected state"
   val InitialState = "Initial state."
@@ -292,8 +293,11 @@ object Runner {
 
   def run[F[_], R, O, S, E](test: Test[F, R, O, S, E])
                            (initialState: S, refFn: () => R, callbacks: Option[Callbacks[F, R, O, S, E]]): F[Report[E]] = {
-    val runner = new Runner[F, R, O, S, E](test.retryPolicy, callbacks)(test.executionModel, test.attempt)
-    runner.run(test)(initialState, refFn)
+    val em = test.executionModel
+    em.flatten(em.point {
+      val runner = new Runner[F, R, O, S, E](test.retryPolicy, callbacks)(em, test.attempt)
+      runner.run(test)(initialState, refFn)
+    })
   }
 
   @inline implicit class RunnerTriExt[E, A](private val self: Tri[E, A]) extends AnyVal {
@@ -333,9 +337,7 @@ object Runner {
 
 // =====================================================================================================================
 
-/**
-  * Internal use only. Not thread-safe (due to mutable stats). Don't expose.
-  */
+/** Internal use only. One instance per run. Don't expose. */
 private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callbacks: Option[Callbacks[F, R, O, S, E]])
                                             (implicit EM: ExecutionModel[F], attempt: ErrorHandler[E]) {
   import Runner.{ActionResultF => _, _}
@@ -375,42 +377,42 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
   private def observeNoRetry(test: Test, ref: R): F[FE Or O] =
     EM.recover(EM.map(test.observer(ref))(_.leftMap(Failure NoCause _)))
 
-  private implicit var stats: Stats.Mutable = _
+  private implicit val stats: Stats.Mutable = new Stats.Mutable
 
-  def run(test: Test)(initialState: S, refFn: () => R): F[Report[E]] =
-    EM flatten EM.point {
-      stats = new Stats.Mutable
-      stats.startTimer()
+  def run(test: Test)(initialState: S, refFn: () => R): F[Report[E]] = {
+    stats.startTimer()
 
-      val refFnWithRetry: () => R =
-        () => retryPolicy.unsafeRetryOnException(Retry.Scope.Reference, refFn(), {
-          stats.retries += 1
-          refFn()
-        })
+    val refNoRetry: () => F[FE Or R] =
+      () => EM.point(attempt.attempt(refFn()))
 
-      val ref = refFnWithRetry()
+    val refWithRetry: () => F[FE Or R] =
+      () => withRetryF[FE Or R](Retry.Scope.Reference, refNoRetry())(_.isLeft)
 
-      val history: F[H] =
-        EM.flatMap(observeWithRetry(test, ref)) {
+    val history: F[H] =
+      EM.flatMap(refWithRetry()) {
+        case Right(ref) =>
+          EM.flatMap(observeWithRetry(test, ref)) {
+            case Right(obs) =>
+              val ros = new ROS(ref, obs, initialState)
+              EM.map(subtest(test, Sack.empty, refNoRetry, refWithRetry, ros, true))(_.history)
 
-          case Right(obs) =>
-            val ros = new ROS(ref, obs, initialState)
-            EM.map(subtest(test, Sack.empty, refFnWithRetry, ros, true))(_.history)
-            // TODO Using refFnWithRetry is the easy answer for now but it's incorrect
-            // It should be F[Error \/ Ref] without retry so that the get-ref-and-observe blocks
-            // have a proper retry that covers ref failures AND obs failures
+            case Left(e) =>
+              val s = History.Step(Observation, Fail(e))
+              val h = History(History.parent(InitialState, History(s)))
+              EM pure h
+          }
 
-          case Left(e) =>
-            val s = History.Step(Observation, Fail(e))
-            val h = History(History.parent(InitialState, History(s)))
-            EM pure h
-        }
-
-      EM.map(history) { h =>
-        stats.stopTimer()
-        Report(test.name, h, stats.result())
+        case Left(e) =>
+          val s = History.Step(Reference, Fail(e))
+          val h = History(History.parent(InitialState, History(s)))
+          EM pure h
       }
+
+    EM.map(history) { h =>
+      stats.stopTimer()
+      Report(test.name, h, stats.result())
     }
+  }
 
   /** First arg is step.failed */
   private type PostCheckFn = Boolean => ROS => HH
@@ -429,6 +431,19 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
       b.result()
     }
 
+  private def recordFailedHalfChecks(halfChecks: Vector[HalfCheck[O, S, E]], b: History.Builder[E]): Boolean = {
+    var failed = false
+    for (hc <- halfChecks)
+      hc.before match {
+        case Passed(_) | Skipped =>
+          ()
+        case Failed(fe) =>
+          failed = true
+          b += History.Step(attempt.name(hc.check.name, None), Fail(fe))
+      }
+    failed
+  }
+
   private def runPreChecks(name      : Name,
                            invariants: Invariants[O, S, E],
                            arounds   : Arounds[O, S, E],
@@ -436,25 +451,19 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                            p         : P): ActionResult.PreCheckFail[P] Or (PostCheckFn, (H, ROS, HH) => P) = {
 
     // Perform before
-    val preResults: (PreCheck[H], PreCheck[UnpackChecks[List, O, S, E]]) = {
-      val checksPreI = UnpackChecks.invariants(invariants, p.ros)
-      val checksPreA = UnpackChecks.arounds(arounds, p.ros)
-      val checksPre = PreCheck(checksPreA, checksPreI)
-      val bI = History.newBuilder[E](stats)
-      val bA = History.newBuilder[E](stats)
-      checksPreA.errors foreach bA.addNE
-      checksPreI.errors foreach bI.addNE
-      bA.addEach(checksPreA.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
-      bI.addEach(checksPreI.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
-      val pre = PreCheck(bA.group(PreName), bI.group(PreName))
-      (pre, checksPre)
-    }
+    val checksPreI = UnpackChecks.invariants(invariants, p.ros)
+    val checksPreA = UnpackChecks.arounds(arounds, p.ros)
+    val checksPre = PreCheck(checksPreA, checksPreI)
+    val bI = History.newBuilder[E](stats)
+    val bA = History.newBuilder[E](stats)
+    checksPreA.errors foreach bA.addNE
+    checksPreI.errors foreach bI.addNE
+    bA.addEach(checksPreA.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
+    bI.addEach(checksPreI.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
 
-    val pre = preResults._1.pre ++ preResults._1.invariants
-    val checksPre = preResults._2
-
-    if (pre.failed) {
-      val invariantsOk = !preResults._1.invariants.failed
+    if (bA.failed() || bI.failed()) {
+      val invariantsOk = !bI.failed()
+      val pre = bA.group(PreName) ++ bI.group(PreName)
       val p2 = p :+ History.parent(name, pre)
       Left(ActionResult.PreCheckFail(p2, invariantsOk))
 
@@ -463,37 +472,48 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
       // Perform around-pre
       val halfChecksI: Vector[HalfCheck[O, S, E]] = runHalfChecks(checksPre.invariants.deltas, p.ros)
       val halfChecksA: Vector[HalfCheck[O, S, E]] = runHalfChecks(checksPre.pre.deltas, p.ros)
+      val halfFailedA = recordFailedHalfChecks(halfChecksA, bA)
+      val halfFailedI = recordFailedHalfChecks(halfChecksI, bI)
 
-      val postChecksFn: PostCheckFn =
-        failed =>
-          if (failed)
-            _ => PostCheckResults.empty
-          else
-            ros => postChecks(halfChecksA, halfChecksI, checksPre, invariants, arounds, p, ros)
+      if (halfFailedA || halfFailedI) {
+        val pre = bA.group(PreName) ++ bI.group(InvariantsName)
+        val p2 = p :+ History.parent(name, pre)
+        Left(ActionResult.PreCheckFail(p2, true))
 
-      val postAction: (H, ROS, HH) => P = {
-        case (step, ros2, hh) =>
-          val collapseIfNoPost = collapse && pre.isEmpty && step.steps.length == 1
+      } else {
+        val pre = bA.group(PreName) ++ bI.group(PreName)
 
-          def collapsed = step.steps(0).copy(name = name)
+        val postChecksFn: PostCheckFn =
+          failed =>
+            if (failed)
+              _ => PostCheckResults.empty
+            else
+              ros => postChecks(halfChecksA, halfChecksI, checksPre, invariants, arounds, p, ros)
 
-          val result: History.Step[FE] =
-            if (step.failed) {
-              if (collapseIfNoPost)
-                collapsed
-              else
-                History.parent(name, pre ++ step)
-            } else {
-              val post = hh.both
-              if (collapseIfNoPost && post.isEmpty)
-                collapsed
-              else
-                History.parent(name, pre ++ step ++ post)
-            }
-          p.copy(ros = ros2, history = p.history :+ result)
+        val postAction: (H, ROS, HH) => P = {
+          case (step, ros2, hh) =>
+            val collapseIfNoPost = collapse && pre.isEmpty && step.steps.length == 1
+
+            def collapsed = step.steps(0).copy(name = name)
+
+            val result: History.Step[FE] =
+              if (step.failed) {
+                if (collapseIfNoPost)
+                  collapsed
+                else
+                  History.parent(name, pre ++ step)
+              } else {
+                val post = hh.both
+                if (collapseIfNoPost && post.isEmpty)
+                  collapsed
+                else
+                  History.parent(name, pre ++ step ++ post)
+              }
+            p.copy(ros = ros2, history = p.history :+ result)
+        }
+
+        Right((postChecksFn, postAction))
       }
-
-      Right((postChecksFn, postAction))
     }
   }
 
@@ -539,7 +559,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
       checksPostA.errors foreach b.addNE
       b.addEach(hcsA)(
         c => c.check.name)(Some(BeforeAfter(p.ros, ros2)),
-        c => c.before.flatMap(a => Tri failedOption c.check.test(ros2, a).noCause)) // Perform around-post
+        c => c.before.flatMap(a => Tri failedOption c.check.test(a, ros2).noCause)) // Perform around-post
       b.addEach(checksPostA.afters)(_.name)(ros2.some, _.test(ros2).noCause) // Perform post
       b.group(PostName)
     }
@@ -550,7 +570,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
       checksPostI.errors foreach b.addNE
       b.addEach(hcsI)(
         c => c.check.name)(Some(BeforeAfter(p.ros, ros2)),
-        c => c.before.flatMap(a => Tri failedOption c.check.test(ros2, a).noCause))
+        c => c.before.flatMap(a => Tri failedOption c.check.test(a, ros2).noCause))
       b.addEach(checksPostI.afters)(_.name)(ros2.some, _.test(ros2).noCause)
       b.group(InvariantsName)
     }
@@ -677,7 +697,8 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
 
   private def subtest(test: Test,
                       nonInitialInvariants: Invariants[O, S, E],
-                      refFn: () => R,
+                      refNoRetry: () => F[FE Or R],
+                      refWithRetry: () => F[FE Or R],
                       initROS: ROS,
                       summariseFinalResult: Boolean): F[P] = {
 
@@ -700,8 +721,9 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                 val name = attempt.name(nameFn, ros.some)
 
                 val reObserve: () => F[FE Or (R, O)] =
-                  () => EM.flatMap(EM.point(refFn())) { ref =>
-                    EM.map(observeNoRetry(test, ref))(_.map((ref, _)))
+                  () => EM.flatMap(refNoRetry()) {
+                    case Right(ref) => EM.map(observeNoRetry(test, ref))(_.map((ref, _)))
+                    case Left(e)    => EM.pure(Left(e))
                   }
 
                 val invariants = nonInitialInvariants & test.invariants
@@ -720,7 +742,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                     EM.flatMap(actionResultF) {
 
                       case ActionResult.Success(nextStateFn, (rosAct, (postCheckFn, onComplete))) =>
-                        EM.map(observeAndTestWithRetry(refFn, test, nextStateFn, postCheckFn(false))) {
+                        EM.map(observeAndTestWithRetry(refWithRetry, reObserve, test, nextStateFn, postCheckFn(false))) {
                           case Right((ros2, hh)) => onComplete(histPassFn(ActionName), ros2, hh)
                           case Left((where, fe)) => fail(onComplete, hist2Fn(Pass, History.Step(where, Fail(fe))), rosAct)
                         }
@@ -742,11 +764,34 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                     }
 
                   // ===================================================================================================
-                  case Action.Group(actions, cond) =>
+                  case Action.Group(actions, cond, modState) =>
 
                     def run(ros: ROS, postCheckFn: PostCheckFn): F[(H, ROS, HH)] =
-                      EM.flatMap(start(actions, ros))(childResults =>
-                        retryPostChecks(childResults.history, childResults.ros, postCheckFn, reObserve))
+                      EM.flatMap(start(actions, ros)) { childResults =>
+                        if (childResults.failed || modState.isEmpty)
+                          retryPostChecks(childResults.history, childResults.ros, postCheckFn, reObserve)
+                        else {
+                          val mod = modState.get
+                          def evalModState(r: ROS): FE Or ROS =
+                            attempt.attempt(mod(r.obs, r.state)) match {
+                              case Right(Right(s2)) => Right(r.withState(s2))
+                              case Right(Left(e))   => Left(Failure NoCause e)
+                              case Left(fe)         => Left(fe)
+                            }
+                          def retryModState(last: FE Or ROS): F[FE Or ROS] =
+                            EM.map(reObserve()) {
+                              case Right((r, o)) => evalModState(ROS(r, o, childResults.ros.state))
+                              case Left(_)       => last
+                            }
+                          EM.flatMap(_withRetryFI(Retry.Scope.PostAction, evalModState(childResults.ros))(retryModState, _.isLeft)) {
+                            case Right(ros2) =>
+                              retryPostChecks(childResults.history, ros2, postCheckFn, reObserve)
+                            case Left(fe) =>
+                              val failHist = childResults.history :+ History.Step(UpdateState, Fail(fe))
+                              EM.pure((failHist, childResults.ros, PostCheckResults.empty))
+                          }
+                        }
+                      }
 
                     // Retry here doesn't make sense. This bit is pure and deterministic
                     attempt.attempt(cond.permit(p.ros)) match {
@@ -766,18 +811,31 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                     }
 
                   // ===================================================================================================
-                  case Action.SubTest(action, subInvariants) =>
-                    val runFn = (ros: ROS, postChks: PostCheckFn) => {
-                      val t    = Plan(action, subInvariants).withObserver(test.observer)
-                      val subP = subtest(t, invariants, refFn, ros, false)
-                      EM.flatMap(subP)(s =>
-                        retryPostChecks(s.history, s.ros, postChks, reObserve))
+                  case Action.SubTest(action, subInvariants, cond) =>
+                    // Retry here doesn't make sense. This bit is pure and deterministic
+                    attempt.attempt(cond.permit(p.ros)) match {
+                      case Right(Right(true)) =>
+                        val runFn = (ros: ROS, postChks: PostCheckFn) => {
+                          val t    = Plan(action, subInvariants).withObserver(test.observer)
+                          val subP = subtest(t, invariants, refNoRetry, refWithRetry, ros, false)
+                          EM.flatMap(subP)(s =>
+                            retryPostChecks(s.history, s.ros, postChks, reObserve))
+                        }
+                        val p0         = p.copy(history = History.empty)
+                        val preChecks1 = (p: P) => runPreChecks(name, Sack.empty, check, false, p)
+                        def preChecksF = runPreChecksWithRetry(preChecks1, reObserve, p0)
+                        val logic      = runWithChecksAround(preChecksF, runFn)
+                        EM.map(logic)(s => s.copy(history = p.history ++ s.history))
+
+                      case Right(Right(false)) =>
+                        EM.pure(p :+ History.Step(name, Skip))
+
+                      case Right(Left(e)) =>
+                        EM.pure(p :+ History.Step(name, Fail(Failure NoCause e)))
+
+                      case Left(e) =>
+                        EM.pure(p :+ History.Step(name, Fail(e)))
                     }
-                    val p0         = p.copy(history = History.empty)
-                    val preChecks1 = (p: P) => runPreChecks(name, Sack.empty, check, false, p)
-                    def preChecksF = runPreChecksWithRetry(preChecks1, reObserve, p0)
-                    val logic      = runWithChecksAround(preChecksF, runFn)
-                    EM.map(logic)(s => s.copy(history = p.history ++ s.history))
 
                   // ===================================================================================================
                   case Action.Loop(run, cond) =>
@@ -823,13 +881,15 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                           case Right(nextState) =>
                             val sleepName  = sleepStepName(duration)
                             val checksPreI = UnpackChecks.invariants(invariants, stepRos)
-                            if (checksPreI.errors.nonEmpty) {
-                              val bI = History.newBuilder[E](stats)
-                              checksPreI.errors foreach bI.addNE
+                            val bI = History.newBuilder[E](stats)
+                            checksPreI.errors foreach bI.addNE
+                            val halfChecksI =
+                              if (bI.failed()) Vector.empty
+                              else runHalfChecks(checksPreI.deltas, stepRos)
+                            if (bI.failed() || recordFailedHalfChecks(halfChecksI, bI)) {
                               val sleepStep = History.parent(sleepName, bI.group(InvariantsName))
                               EM.pure(Right((accHistory :+ sleepStep, stepRos)))
                             } else {
-                              val halfChecksI = runHalfChecks(checksPreI.deltas, stepRos)
 
                               def checkSleepInvs(ros2: ROS): H =
                                 if (invariants.isEmpty)
@@ -847,7 +907,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                                     checksPostI.errors foreach b.addNE
                                     b.addEach(halfChecksI)(
                                       c => c.check.name)(Some(BeforeAfter(stepRos, ros2)),
-                                      c => c.before.flatMap(a => Tri failedOption c.check.test(ros2, a).noCause))
+                                      c => c.before.flatMap(a => Tri failedOption c.check.test(a, ros2).noCause))
                                     b.addEach(checksPostI.afters)(_.name)(ros2.some, _.test(ros2).noCause)
                                     b.group(InvariantsName)
                                   }
@@ -1002,8 +1062,9 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
     }
 
     def runInvariantsOnRetry: F[FE Or (ROS, H)] =
-      EM.flatMap(EM.point(refFn())) { r =>
-        EM.map(observeNoRetry(test, r))(_.map(o => runInvariants(ROS(r, o, initROS.state))))
+      EM.flatMap(refNoRetry()) {
+        case Right(r) => EM.map(observeNoRetry(test, r))(_.map(o => runInvariants(ROS(r, o, initROS.state))))
+        case Left(e)  => EM.pure(Left(e))
       }
 
     def runAfterInvariants(ros: ROS, initialHistory: H): F[P] = {
@@ -1056,25 +1117,60 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
   private def hist2Fn(r: Result[FE], hs: History.Step[FE]): Name => H =
     n => History(vector1(History.Step(n, r)) :+ hs)
 
-  private def observeAndTestWithRetry(refFn: () => R, test: Test,
-                                      nextStateFn: O => E Or S, postChecks: ROS => HH)
+  private def observeAndTestWithRetry(refWithRetry: () => F[FE Or R],
+                                      reObserve   : () => F[FE Or (R, O)],
+                                      test        : Test,
+                                      nextStateFn : O => E Or S,
+                                      postChecks  : ROS => HH)
                                       : F[(String, FE) Or (ROS, HH)] = {
 
-    def withoutRetry: F[(String, FE) Or (ROS, HH)] = {
-      val ref = refFn()
-      EM.map(observeWithRetry(test, ref)) {
-        case Right(obs) =>
-          attempt.attempt(nextStateFn(obs)) match {
-            case Right(Right(state)) =>
-              val ros = ROS(ref, obs, state)
-              Right((ros, postChecks(ros)))
-            case Right(Left(e)) => Left((UpdateState, Failure NoCause e))
-            case Left(fe) => Left((UpdateState, fe))
-          }
-        case Left(e) => Left((Observation, e))
+    def evalNextState(ref: R, obs: O): (String, FE) Or ROS =
+      attempt.attempt(nextStateFn(obs)) match {
+        case Right(Right(state)) => Right(ROS(ref, obs, state))
+        case Right(Left(e))      => Left((UpdateState, Failure NoCause e))
+        case Left(fe)            => Left((UpdateState, fe))
       }
-    }
 
-    withRetryF(Retry.Scope.PostAction, withoutRetry)(obsAndTestFailed)
+    def reObserveAndEvalNextState(last: (String, FE) Or ROS): F[(String, FE) Or ROS] =
+      EM.map(reObserve()) {
+        case Right((ref, obs)) => evalNextState(ref, obs)
+        case Left(_)           => last
+      }
+
+    def reObserveAndPostCheck(last: (ROS, HH)): F[(ROS, HH)] =
+      EM.map(reObserve()) {
+        case Right((ref, obs)) =>
+          evalNextState(ref, obs) match {
+            case Right(ros) => (ros, postChecks(ros))
+            case Left(_)    => last
+          }
+        case Left(_) =>
+          last
+      }
+
+    // Phase 1: Initial post-action reference & observation (retried under Reference, then Observation)
+    EM.flatMap(refWithRetry()) {
+      case Left(e) =>
+        EM.pure(Left((Reference, e)))
+
+      case Right(ref0) =>
+        EM.flatMap(observeWithRetry(test, ref0)) {
+          case Left(e) =>
+            EM.pure(Left((Observation, e)))
+
+          case Right(obs0) =>
+            // Phase 2: State update (retried under PostAction if nextStateFn fails)
+            val initState: (String, FE) Or ROS = evalNextState(ref0, obs0)
+            EM.flatMap(_withRetryFI(Retry.Scope.PostAction, initState)(reObserveAndEvalNextState, _.isLeft)) {
+              case Left(err) =>
+                EM.pure(Left(err))
+
+              case Right(ros0) =>
+                // Phase 3: Post-conditions & invariants (retried under PostConditions)
+                val initPost: (ROS, HH) = (ros0, postChecks(ros0))
+                EM.map(_withRetryFI(Retry.Scope.PostConditions, initPost)(reObserveAndPostCheck, _._2.retry))(Right(_))
+            }
+        }
+    }
   }
 }

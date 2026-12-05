@@ -133,7 +133,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
   def point(name: AssertionName)(test: OS => Option[E]): Points =
     sack1(Point(name, Tri failedOption test(_)))
 
-  def around[A](name: AroundName)(before: OS => A)(test: (OS, A) => Option[E]): Arounds =
+  def around[A](name: AroundName)(before: OS => A)(test: (A, OS) => Option[E]): Arounds =
     sack1(Around.Delta(Around.DeltaA(name, os => Passed(before(os)), test)))
 
   def test(name: AssertionName)(testFn: OS => Boolean)(implicit ev: String =:= E): Points =
@@ -146,7 +146,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
     testAround(name, strErrorFn2)(testFn)
 
   def testAround(name: AroundName, error: (OS, OS) => E)(testFn: (OS, OS) => Boolean): Arounds =
-    around(name)(identity)((after, before) => if (testFn(before, after)) None else Some(error(before, after)))
+    around(name)(identity)((before, after) => if (testFn(before, after)) None else Some(error(before, after)))
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -273,7 +273,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       testAround(desc, strErrorFn2)(testFn)
 
     def testAround(desc: String => String, error: (A, A) => E)(testFn: (A, A) => Boolean): Arounds =
-      around(desc(focusName))(focusFn)((os, a1) => {
+      around(desc(focusName))(focusFn)((a1, os) => {
         val a2 = focusFn(os)
         if (testFn(a1, a2)) None else Some(error(a1, a2))
       })
@@ -320,7 +320,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
         equalBy(before).before & equalBy(after).after
 
       private def mkAround(name: AroundName, f: (A, A) => Option[E]) =
-        around(name)(focusFn)((os, a) => f(a, focusFn(os)))
+        around(name)(focusFn)((a, os) => f(a, focusFn(os)))
 
       def changeTo(expect: A => A)(implicit e: Equal[A], f: DisplayFailure[A, E]): Arounds =
         mkAround(
@@ -398,8 +398,8 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
     def assert: AssertOps =
       new AssertOps(true)
 
-    @inline def assert(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-      assert.equal(expect)(eq, f)
+    @inline def assert(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
+      assert.equal(expect)(eq, f, s)
 
     final class AssertOps(positive: Boolean) {
       def not = new AssertOps(!positive)
@@ -415,11 +415,11 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       def defined(implicit eq: Equal[Boolean], f: DisplayFailure[Boolean, E]): Points =
         isDefined.assert(positive)
 
-      def equal(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-        value.assertB(positive).equal(expect)
+      def equal(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
+        value(s).assertB(positive).equal(expect)
 
-      def equalBy(expect: OS => Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-        value.assertB(positive).equalBy(expect)
+      def equalBy(expect: OS => Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
+        value(s).assertB(positive).equalBy(expect)
 
       @deprecated("Use .some", "2.5.0")
       def contains[B >: A](query: B)(implicit sa: Display[B], ea: Equal[B], ev: Contains.Failure[B] => E): Points =
@@ -579,7 +579,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
         around(
           NameFn(NameUtils.collChangeFn(focusName, positive, "change", del, add)))(
           os => focusFn(os).iterator.toVector)(
-          (os, b) =>
+          (b, os) =>
             d(ElemChanges.Args(
               before    = b,
               after     = focusFn(os),

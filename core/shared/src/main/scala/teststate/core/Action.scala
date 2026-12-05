@@ -42,13 +42,14 @@ object Action {
       apply[F, R, O, S, E](run, Group.Cond.always)
   }
 
-  final case class Group[F[_], R, O, S, E](actions: Actions[F, R, O, S, E],
-                                           cond: Group.Cond[R, O, S, E]) extends Inner[F, R, O, S, E]
+  final case class Group[F[_], R, O, S, E](actions : Actions[F, R, O, S, E],
+                                           cond    : Group.Cond[R, O, S, E],
+                                           modState: Option[(O, S) => E Or S] = None) extends Inner[F, R, O, S, E]
 
   object Group {
 
     def lift[F[_], R, O, S, E](actions: Actions[F, R, O, S, E]): Group[F, R, O, S, E] =
-      apply[F, R, O, S, E](actions, Cond.always)
+      apply[F, R, O, S, E](actions, Cond.always, None)
 
     final case class Cond[-R, -O, -S, +E](permit: ROS[R, O, S] => E Or Boolean) extends AnyVal { self =>
 
@@ -99,7 +100,8 @@ object Action {
   }
 
   final case class SubTest[F[_], R, O, S, E](action    : Actions[F, R, O, S, E],
-                                             invariants: Invariants[O, S, E]) extends Inner[F, R, O, S, E]
+                                             invariants: Invariants[O, S, E],
+                                             cond      : Group.Cond[R, O, S, E] = Group.Cond.always) extends Inner[F, R, O, S, E]
 
   final case class Outer[F[_], R, O, S, E](name : NameFn[ROS[R, O, S]],
                                            inner: Inner[F, R, O, S, E],
@@ -130,9 +132,9 @@ object Action {
   implicit def actionInnerInstanceConditional[F[_], R, O, S, E]: Conditional[Inner[F, R, O, S, E], ROS[R, O, S]] =
     Conditional((m, f) => m match {
       case a: Single [F, R, O, S, E] => a.copy(run = a.run when f)
-      case a: Group  [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
-      case a: SubTest[F, R, O, S, E] => a.copy(action = a.action when f)
-      case a: Loop   [F, R, O, S, E] => a.copy(cond = a.cond |+| Group.Cond.when(f))
+      case a: Group  [F, R, O, S, E] => a.copy(cond = Group.Cond.when(f) |+| a.cond)
+      case a: SubTest[F, R, O, S, E] => a.copy(cond = Group.Cond.when(f) |+| a.cond)
+      case a: Loop   [F, R, O, S, E] => a.copy(cond = Group.Cond.when(f) |+| a.cond)
     })
 
   implicit def actionOuterInstanceConditional[F[_], R, O, S, E]: Conditional[Outer[F, R, O, S, E], ROS[R, O, S]] =

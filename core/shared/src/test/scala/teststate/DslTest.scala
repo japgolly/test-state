@@ -157,6 +157,75 @@ object DslTest extends TestSuite {
       }
     }
 
+    "focusOption" - {
+      val os = OS((), ())
+
+      "assertString" - {
+        val p = dsl.focus("Title").option(_ => Option("hello")).assert(Some("hello"))
+        val point = extractPoint1(p)
+        assertEq(point.name(None).value, """Title should be Some("hello").""")
+        assert(point.test(os) == Tri.pass)
+      }
+
+      "equalString" - {
+        val focus = dsl.focus("Title").option(_ => Option("hello"))
+        val pos = extractPoint1(focus.assert.equal(Some("hello")))
+        assertEq(pos.name(None).value, """Title should be Some("hello").""")
+        assert(pos.test(os) == Tri.pass)
+
+        val neg = extractPoint1(focus.assert.not.equal(Some("world")))
+        assertEq(neg.name(None).value, """Title shouldn't be Some("world").""")
+        assert(neg.test(os) == Tri.pass)
+      }
+
+      "equalByString" - {
+        val focus = dsl.focus("Title").option(_ => Option("hello"))
+        val pos = extractPoint1(focus.assert.equalBy(_ => Some("hello")))
+        assertEq(pos.name(None).value, "Title should be <?>.")
+        assertEq(pos.name(Some(os)).value, """Title should be Some("hello").""")
+        assert(pos.test(os) == Tri.pass)
+
+        val neg = extractPoint1(focus.assert.not.equalBy(_ => Some("world")))
+        assertEq(neg.name(None).value, "Title shouldn't be <?>.")
+        assertEq(neg.name(Some(os)).value, """Title shouldn't be Some("world").""")
+        assert(neg.test(os) == Tri.pass)
+      }
+
+      "customDisplayA" - {
+        final case class Item(id: Int)
+        implicit val equalItem: Equal[Item] = Equal.by_==
+        implicit val displayItem: Display[Item] = Display(i => s"Item#${i.id}")
+
+        val focus = dsl.focus("Item").option(_ => Option(Item(42)))
+
+        val p1 = extractPoint1(focus.assert(Some(Item(42))))
+        assertEq(p1.name(None).value, "Item should be Some(Item#42).")
+
+        val p2 = extractPoint1(focus.assert.equal(Some(Item(42))))
+        assertEq(p2.name(None).value, "Item should be Some(Item#42).")
+
+        val p3 = extractPoint1(focus.assert.equalBy(_ => Some(Item(42))))
+        assertEq(p3.name(Some(os)).value, "Item should be Some(Item#42).")
+      }
+
+      "customDisplayOptionA" - {
+        final case class Tag(name: String)
+        implicit val equalTag: Equal[Tag] = Equal.by_==
+        implicit val displayOptTag: Display[Option[Tag]] = Display(_.fold("<none>")(t => s"<${t.name}>"))
+
+        val focus = dsl.focus("Tag").option(_ => Option(Tag("beta")))
+
+        val p1 = extractPoint1(focus.assert(Some(Tag("beta"))))
+        assertEq(p1.name(None).value, "Tag should be <beta>.")
+
+        val p2 = extractPoint1(focus.assert.equal(None))
+        assertEq(p2.name(None).value, "Tag should be <none>.")
+
+        val p3 = extractPoint1(focus.assert.equalBy(_ => Some(Tag("beta"))))
+        assertEq(p3.name(Some(os)).value, "Tag should be <beta>.")
+      }
+    }
+
     "focusColl" - {
       val os = OS((), ())
 
@@ -235,6 +304,24 @@ object DslTest extends TestSuite {
         val action = dsl.action("mutate")(_ => buf += 3) +> check
         val report = Plan.action(action).withoutObserver.withoutState.withoutRef.run()
         report.assert()
+      }
+
+      "elemChangesByUsesAfterForName" - {
+        var items = List(1, 2)
+        val dsl = Dsl[Unit, List[Int], (List[Int], List[Int])]
+        val check = dsl.focus("Items")
+          .collection(_.obs)
+          .assert.elemChangesBy(_.state._1, _.state._2)
+        val action = dsl.action("replace 1 with 3")(_ => items = List(2, 3))
+          .updateState(_ => (List(1), List(3))) +> check
+        val report = Plan.action(action)
+          .withObserver(dsl.observer.watch(items))
+          .withInitialState((Nil, Nil))
+          .withoutRef
+          .run()
+        report.assert()
+        val text = report.format(Report.Format.Default.uncolouredAscii.alwaysShowChildren)
+        assertContains(text, "Items should change: -1 +3.")
       }
     }
 
@@ -356,6 +443,12 @@ object DslTest extends TestSuite {
         val name = fn(Some(BeforeAfter((), ())))
         assertEq(name.value, "Items should change: -1 +2.")
         assertEq(name.value, "Items should change: -1 +2.")
+      }
+
+      "collChangeFnUsesAfter" - {
+        val fn = NameUtils.collChangeFn[Int, Int]("Items", true, "change", i => List(i), i => List(i * 10))
+        val name = fn(Some(BeforeAfter(before = 1, after = 2)))
+        assertEq(name.value, "Items should change: -2 +20.")
       }
 
       "subjectShouldVerbLaziness" - {

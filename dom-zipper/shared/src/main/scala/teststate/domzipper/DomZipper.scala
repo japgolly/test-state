@@ -192,26 +192,34 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
       case Some(_) => F pass Some(self)
     }
 
+  private[domzipper] def selectHasDefaultOption: Boolean =
+    getAttribute("multiple").isEmpty &&
+      getAttribute("size").forall(_.trim.toIntOption.forall(_ <= 1))
+
   /** The currently selected option in a &lt;select&gt; dropdown. */
   def selectedOption: F[DomCollection[Self, F, Option, Dom, A]] =
     tagName.toUpperCase match {
       case "SELECT" =>
-        val c = collect01("option[selected]")
-        val c2 =
-          if (c.isEmpty && getAttribute("multiple").isEmpty) {
-            val all = collect0n("option")
-            if (all.isEmpty)
+        if (isCapable(DomZipper.Capability.Selected))
+          F pass collect01("option:checked")
+        else {
+          val c = collect01("option[selected]")
+          val c2 =
+            if (c.isEmpty && selectHasDefaultOption) {
+              val all = collect0n("option:not([disabled])")
+              if (all.isEmpty)
+                c
+              else
+                new DomCollection[Self, F, Option, Dom, A](
+                  all.enrichErr,
+                  all.rawResults.take(1),
+                  None,
+                  F.C01
+                )
+            } else
               c
-            else
-              new DomCollection[Self, F, Option, Dom, A](
-                all.enrichErr,
-                all.rawResults.take(1),
-                None,
-                F.C01
-              )
-          } else
-            c
-        F pass c2
+          F pass c2
+        }
       case x =>
         F fail enrichErr(s"<$x> is not a <SELECT>")
     }
@@ -288,7 +296,7 @@ object DomZipper {
   /** A CSS selector that finds any currently editable DOM. */
   val EditableSel: String =
     List("input", "textarea", "select")
-      .map(_ + ":not(:disabled)") // :not(:read-only) | Firefox errors out when :read-only is used
+      .map(_ + ":not([disabled])") // :not(:read-only) | Firefox errors out when :read-only is used
       .mkString(",")
 
   // ===================================================================================================================
@@ -335,13 +343,7 @@ object DomZipper {
         F.flatMap(validateRaw)(_ => C(enrichErr, result))
 
     def map[B](f: Z[F, A] => B): F[C[B]] =
-      if (filterFn.isEmpty)
-        prevCheck match {
-          case None    => C(enrichErr, rawResults.map(f))
-          case Some(p) => F.flatMap(p())(_ => C(enrichErr, rawResults.map(f)))
-        }
-      else
-        F.flatMap(validateRaw)(_ => C(enrichErr, result.map(f)))
+      F.map(zippers)(C.map(_)(f))
 
     @deprecated("Use .map", "2.2.0")
     def mapZippers[B](f: Z[F, A] => B): F[C[B]] =

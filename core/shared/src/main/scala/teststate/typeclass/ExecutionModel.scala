@@ -109,25 +109,27 @@ object ExecutionModel {
       override def schedule[A](task: => F[A], startAt: Instant) = {
         val promise = Promise[A]()
         def runTask(): Unit =
-          ec.execute(new Runnable {
-            override def run(): Unit = {
+          try ec.execute(new Runnable {
+            override def run(): Unit =
               try promise.completeWith(task) catch {
-                case t: Throwable => promise.failure(t)
+                case t: Throwable =>
+                  promise.tryFailure(t)
+                  ()
               }
+          }) catch {
+            case t: Throwable =>
+              promise.tryFailure(t)
               ()
-            }
-          })
+          }
         val delayMs = startAt.toEpochMilli - System.currentTimeMillis()
         if (delayMs <= 0)
-          try runTask() catch {
-            case t: Throwable => promise.failure(t)
-          }
+          runTask()
         else {
           val timerTask = new TimerTask {
             override def run(): Unit = runTask()
           }
           try futureTimer.schedule(timerTask, delayMs) catch {
-            case t: Throwable => promise.failure(t)
+            case t: Throwable => promise.tryFailure(t)
           }
         }
         promise.future

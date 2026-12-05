@@ -64,7 +64,29 @@ object DomZipperJsTest extends TestSuite {
 
     "innerText" - assertEq($("div.name").innerText, "Name:")
 
-    "value" - assertEq(name.value, "Bob Loblaw")
+    "value" - {
+      def mkEl(html: String): dom.Element = {
+        val div = dom.document.createElement("div")
+        div.innerHTML = html
+        div.firstElementChild
+      }
+
+      "input" - assertEq(name.value, "Bob Loblaw")
+
+      "li" - {
+        assertEq(DomZipperJs(mkEl("""<li value="3">Three</li>""")).value, "3")
+        assertEq(DomZipperJs(mkEl("<li>Zero</li>")).value, "0")
+        assertEq(DomZipperJs.failToOption(mkEl("""<li value="3">Three</li>""")).value, Some("3"))
+      }
+
+      "progress" - {
+        assertEq(DomZipperJs(mkEl("""<progress value="50" max="100"></progress>""")).value, "50")
+      }
+
+      "meter" - {
+        assertEq(DomZipperJs(mkEl("""<meter value="0.5"></meter>""")).value, "0.5")
+      }
+    }
 
     "checkedT" - assertEq($("input[type=checkbox]", 1 of 2).checked, true)
     "checkedF" - assertEq($("input[type=checkbox]", 2 of 2).checked, false)
@@ -99,9 +121,35 @@ object DomZipperJsTest extends TestSuite {
     }
 
     "selectedOption" - {
+      def mkSelect(html: String): (dom.html.Select, DomZipperJs) = {
+        val div = dom.document.createElement("div")
+        div.innerHTML = html
+        val sel = div.firstElementChild.asInstanceOf[dom.html.Select]
+        (sel, DomZipperJs(sel))
+      }
+
       "nonSelect" - assertEq($.failToOption.selectedOption.map(_ => ()), None)
       "some" - assertEq($("select", 1 of 2).selectedOptionText, Some("Saab"))
       "default" - assertEq($("select", 2 of 2).selectedOptionText, Some("A"))
+      "noSelection" - {
+        val (sel, z) = mkSelect("<select><option>A</option><option>B</option></select>")
+        sel.selectedIndex = -1
+        assertEq(z.selectedOptionText, None)
+      }
+      "sizeGt1NoSelected" - {
+        val (_, z) = mkSelect("""<select size="3"><option>A</option><option>B</option></select>""")
+        assertEq(z.selectedOptionText, None)
+      }
+      "allDisabled" - {
+        val (_, z) = mkSelect("<select><option disabled>A</option><option disabled>B</option></select>")
+        assertEq(z.selectedOptionText, None)
+      }
+      "slowOnlyLive" - {
+        val (sel, z) = mkSelect("<select><option selected>A</option><option>B</option></select>")
+        sel.selectedIndex = 1
+        val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, DomZipperJsF, dom.Element, dom.Element](z)(ErrorHandler.Throw)
+        assertEq(slow.selectedOptionText, Some("B"))
+      }
     }
 
     "findSelfOrChildWithAttribute" - {

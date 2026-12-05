@@ -78,7 +78,7 @@ object CheckOps {
           Around.DeltaA(
             d.name.comap(_.emap(_ emapO f).toOption),
             d.before pmapO f,
-            (xs, a: d.A) => xs.emapO(f).test(t(_, a)).leftOption)
+            (a: d.A, xs) => xs.emapO(f).test(t(a, _)).leftOption)
         }
       }
 
@@ -146,4 +146,3 @@ object CheckOps {
 //       new Ops[C, O, S, E](c)(tc)
 //  }
 }
-

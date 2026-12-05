@@ -7,8 +7,10 @@ import cats.instances.string._
 import cats.instances.vector._
 import japgolly.microlibs.testutil.TestUtil._
 import org.jsoup.Jsoup
+import scala.collection.mutable.ListBuffer
+import teststate.domzipper.DomZipper.{CssSelResult, Layer}
 import teststate.domzipper.jsoup.Exports._
-import teststate.domzipper.{DomZippersFastAndSlow, ErrorHandler}
+import teststate.domzipper.{DomZipper, DomZipperBase, DomZippersFastAndSlow, ErrorHandler}
 import utest._
 
 object DomZipperJsoupTest extends TestSuite {
@@ -63,6 +65,54 @@ object DomZipperJsoupTest extends TestSuite {
   def nameInputHtml = """<input type="text" id="name" name="user_name" value="Bob Loblaw" class=" a b  c ">"""
   def checkboxes = $.collect0n("input[type=checkbox]")
 
+  private final class ProbeZipper[F[_], A](
+    override protected val layers: DomZipperBase.Layers[JsoupElement],
+    override protected val peek: DomZipperBase.Layers[JsoupElement] => A,
+    capableSelected: Boolean
+  )(implicit
+    override protected val $: DomZipper.CssSelEngine[JsoupElement, JsoupElement],
+    override protected[domzipper] val htmlScrub: HtmlScrub,
+    override protected val F: ErrorHandler[F]
+  ) extends DomZipperBase.WithStore[F, JsoupElement, A, ProbeZipper] {
+    override protected def newStore[B](pos: Pos, peek: Peek[B]) = new ProbeZipper(pos, peek, capableSelected)
+    override def isCapable(c: DomZipper.Capability) = capableSelected && c == DomZipper.Capability.Selected
+    override def unmap = new ProbeZipper(layers, _.latest.dom, capableSelected)
+    override protected def self = this
+    override protected def copySelf[G[_]](h: HtmlScrub, g: ErrorHandler[G]) = new ProbeZipper(layers, peek, capableSelected)($, h, g)
+    override protected def rawChildren: CssSelResult[JsoupElement] = dom.children
+    override protected def rawChildren(sel: String): CssSelResult[JsoupElement] = dom.selectChildren(sel)
+    override protected def _parent: F[JsoupElement] = F.option(dom.parent, enrichErr("No parent"))
+    override def matches(sel: String): F[Boolean] = F pass dom.matches(sel)
+    override def getAttribute(name: String): Option[String] = dom.attr(name)
+    override protected[domzipper] def _outerHTML = dom.outerHtml
+    override protected[domzipper] def _innerHTML = dom.innerHtml
+    override def innerText: String = dom.innerText
+    override def value: F[String] = F pass dom.underlying.`val`()
+    override def checked: F[Boolean] = F pass dom.isSelected
+    override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
+    override def classes: Set[String] = dom.classNames
+    override def tagName = dom.getTagName
+  }
+
+  private def mkProbeSelect[F[_]](html: String, capableSelected: Boolean, liveSel: Option[String])
+                                 (implicit eh: ErrorHandler[F]): (ProbeZipper[F, JsoupElement], ListBuffer[String]) = {
+    val queries = ListBuffer.empty[String]
+    implicit val eng: DomZipper.CssSelEngine[JsoupElement, JsoupElement] =
+      DomZipper.CssSelEngine { (css, parent) =>
+        queries += css
+        if (css == "option:checked")
+          liveSel.fold(Vector.empty[JsoupElement])(s => parent.select(s))
+        else
+          parent.select(css)
+      }
+    val el = Jsoup.parse(s"<html>$html</html>").selectFirst("select")
+    val z = new ProbeZipper[F, JsoupElement](
+      DomZipperBase.Layers init Layer("select", "", JsoupElement(el)),
+      _.latest.dom,
+      capableSelected)
+    (z, queries)
+  }
+
   override def tests = Tests {
 
     "outerHTML" - assertEq(name.outerHTML, nameInputHtml)
@@ -71,7 +121,42 @@ object DomZipperJsoupTest extends TestSuite {
 
     "innerText" - assertEq($("div.name").innerText, "Name:")
 
-    "value" - assertEq(name.value, "Bob Loblaw")
+    "value" - {
+      def parse(html: String) = DomZipperJsoup.parseBody(html)
+
+      "input" - assertEq(name.value, "Bob Loblaw")
+      "inputEmpty" - assertEq(parse("""<input type="text">""").apply("input").value, "")
+      "textarea" - {
+        assertEq(parse("<textarea>hello world</textarea>").apply("textarea").value, "hello world")
+        assertEq(parse("<textarea></textarea>").apply("textarea").value, "")
+      }
+      "button" - {
+        assertEq(parse("""<button value="ok">OK</button>""").apply("button").value, "ok")
+        assertEq(parse("<button>OK</button>").apply("button").value, "")
+      }
+      "option" - {
+        assertEq(parse("""<select><option value="v1">Label</option></select>""").apply("option").value, "v1")
+        assertEq(parse("<select><option>Label</option></select>").apply("option").value, "Label")
+      }
+      "select" - {
+        assertEq($("select", 1 of 2).value, "saab")
+        assertEq($("select", 2 of 2).value, "a")
+        assertEq(parse("<select><option selected>Plain</option></select>").apply("select").value, "Plain")
+        assertEq(parse("""<select multiple><option value="a">A</option></select>""").apply("select").value, "")
+        assertEq(parse("<select></select>").apply("select").value, "")
+      }
+      "attrFallback" - {
+        assertEq(parse("""<ul><li value="3">Three</li></ul>""").apply("li").value, "3")
+        assertEq(parse("""<progress value="50" max="100"></progress>""").apply("progress").value, "50")
+      }
+      "nonValueElementFails" - {
+        val Left(formErr) = $("form").failToEither.value
+        assertContains(formErr, ".value failed on <form>.")
+        val Left(divErr) = $("div.name").failToEither.value
+        assertContains(divErr, ".value failed on <div>.")
+        assertEq($("form").failToOption.value, None)
+      }
+    }
 
     "checkedT" - assertEq($("input[type=checkbox]", 1 of 2).checked, true)
     "checkedF" - assertEq($("input[type=checkbox]", 2 of 2).checked, false)
@@ -82,15 +167,88 @@ object DomZipperJsoupTest extends TestSuite {
       assertEq(checkboxes.map(_.checked), Vector(true, false))
     }
 
+    "editables" - {
+      val z = DomZipperJsoup.parseBody(
+        """<form>
+          |  <input id="i1" type="text">
+          |  <input id="i2" type="text" disabled>
+          |  <textarea id="t1"></textarea>
+          |  <textarea id="t2" disabled="disabled"></textarea>
+          |  <select id="s1"><option>a</option></select>
+          |  <select id="s2" disabled><option>b</option></select>
+          |</form>""".stripMargin)
+      assertEq(z.editables0n.map(_.getAttribute("id")), Vector(Some("i1"), Some("t1"), Some("s1")))
+      assertEq(z.editables1n.map(_.getAttribute("id")), Vector(Some("i1"), Some("t1"), Some("s1")))
+      val single = DomZipperJsoup.parseBody("""<div><input id="only"><input id="off" disabled></div>""")
+      assertEq(single.editables01.map(_.getAttribute("id")), Some(Some("only")))
+    }
+
     "classes" - {
       "none" - assertEq($("form").classes, Set.empty[String])
       "some" - assertEq(name.classes, Set("a", "b", "c"))
     }
 
     "selectedOption" - {
+      def parseSelect(html: String) = DomZipperJsoup.parseBody(html).apply("select")
+
       "nonSelect" - assertEq($.failToOption.selectedOption.map(_ => ()), None)
       "explicit" - assertEq($("select", 1 of 2).selectedOptionText, Some("Saab"))
       "default" - assertEq($("select", 2 of 2).selectedOptionText, Some("A"))
+      "firstDisabled" - assertEq(
+        parseSelect("<select><option disabled>A</option><option>B</option><option>C</option></select>").selectedOptionText,
+        Some("B"))
+      "allDisabled" - assertEq(
+        parseSelect("<select><option disabled>A</option><option disabled>B</option></select>").selectedOptionText,
+        None)
+      "selectedDisabled" - assertEq(
+        parseSelect("<select><option selected disabled>Choose</option><option>A</option></select>").selectedOptionText,
+        Some("Choose"))
+      "multipleNoSelected" - assertEq(
+        parseSelect("<select multiple><option>A</option><option>B</option></select>").selectedOptionText,
+        None)
+      "sizeGt1NoSelected" - assertEq(
+        parseSelect("""<select size="3"><option>A</option><option>B</option></select>""").selectedOptionText,
+        None)
+      "sizeGt1WithSpaces" - assertEq(
+        parseSelect("""<select size=" 2 "><option>A</option><option>B</option></select>""").selectedOptionText,
+        None)
+      "sizeGt1Explicit" - assertEq(
+        parseSelect("""<select size="3"><option>A</option><option selected>B</option></select>""").selectedOptionText,
+        Some("B"))
+      "size1Default" - assertEq(
+        parseSelect("""<select size="1"><option>A</option><option>B</option></select>""").selectedOptionText,
+        Some("A"))
+      "empty" - assertEq(parseSelect("<select></select>").selectedOptionText, None)
+
+      "capableBackend" - {
+        implicit val eh: ErrorHandler[ErrorHandler.Id] = ErrorHandler.Throw
+
+        "baseEmptyDoesNotFallback" - {
+          val (z, queries) = mkProbeSelect[ErrorHandler.Id]("<select><option>A</option><option>B</option></select>", true, None)
+          assertEq(z.selectedOptionText, None)
+          assertEq(queries.toVector, Vector("option:checked"))
+        }
+
+        "baseLiveSelection" - {
+          val (z, queries) = mkProbeSelect[ErrorHandler.Id]("<select><option selected>A</option><option id='b'>B</option></select>", true, Some("#b"))
+          assertEq(z.selectedOptionText, Some("B"))
+          assertEq(queries.toVector, Vector("option:checked"))
+        }
+
+        "slowOnlyUsesOptionChecked" - {
+          val (z, queries) = mkProbeSelect[ErrorHandler.Id]("<select><option selected>A</option><option id='b'>B</option></select>", true, Some("#b"))
+          val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, ProbeZipper, JsoupElement, JsoupElement](z)
+          assertEq(slow.selectedOptionText, Some("B"))
+          assertEq(queries.toVector, Vector("option:checked"))
+        }
+
+        "slowOnlyEmptyDoesNotFallback" - {
+          val (z, queries) = mkProbeSelect[ErrorHandler.Id]("<select><option>A</option><option>B</option></select>", true, None)
+          val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, ProbeZipper, JsoupElement, JsoupElement](z)
+          assertEq(slow.selectedOptionText, None)
+          assertEq(queries.toVector, Vector("option:checked"))
+        }
+      }
     }
 
     "findSelfOrChildWithAttribute" - {
@@ -254,6 +412,65 @@ object DomZipperJsoupTest extends TestSuite {
         val res = both.collect01("button").collect0n.zippers
         assert(res.isLeft)
         assertContains(res.left.getOrElse(""), "Expected [0,1] results, not 2.")
+      }
+    }
+
+    "fastAndSlowSelectedOption" - {
+      type E[A] = Either[String, A]
+      implicit def errorHandler: ErrorHandler[E] = ErrorHandler.ReturnEither
+
+      "desyncOptionAddedAndSelected" - {
+        val html = "<select><option>A</option><option>B</option></select>"
+        val doc = Jsoup.parse(html)
+        val slow = DomZipperJsoup.failToEither(doc)
+        val fast = DomZipperJsoup.failToEither.parseHtml(slow.outerHTML)
+        val both = DomZippersFastAndSlow[E, DomZipperJsoupF, JsoupElement, JsoupElement, DomZipperJsoupF, JsoupElement, JsoupElement](fast, slow)
+        doc.selectFirst("select").append("<option selected>C</option>")
+        val res = both("select").flatMap(_.selectedOption)
+        assert(res.isLeft)
+        assertContains(res.left.getOrElse(""), "Inconsistency detected")
+      }
+
+      "desyncNonEqualExtract" - {
+        val html = "<select><option>A</option><option selected>B</option></select>"
+        val doc = Jsoup.parse(html)
+        val slow = DomZipperJsoup.failToEither(doc).map(e => () => e)
+        val fast = DomZipperJsoup.failToEither.parseHtml(slow.outerHTML)
+        val both = DomZippersFastAndSlow[E, DomZipperJsoupF, JsoupElement, JsoupElement, DomZipperJsoupF, JsoupElement, () => JsoupElement](fast, slow)
+        val res = both("select").flatMap(_.selectedOption)
+        assert(res.isLeft)
+        assertContains(res.left.getOrElse(""), "Inconsistency detected")
+      }
+
+      "noRedundantSlowQueryOnDom" - {
+        val html = "<select><option selected>A</option><option id='b'>B</option></select>"
+        val (fast, fastQueries) = mkProbeSelect[E](html, capableSelected = false, liveSel = None)
+        val (slow, slowQueries) = mkProbeSelect[E](html, capableSelected = true, liveSel = Some("#b"))
+        val both = DomZippersFastAndSlow[E, ProbeZipper, JsoupElement, JsoupElement, ProbeZipper, JsoupElement, JsoupElement](fast, slow)
+
+        val Right(col) = both.selectedOption
+        val Right(Some(opt)) = col.zippers
+        assertEq(opt.innerText, "B")
+        assertEq(fastQueries.toVector, Vector("option"))
+        assertEq(slowQueries.toVector, Vector("option:checked", "option"))
+
+        slowQueries.clear()
+        val Right(domEl) = opt.dom()
+        assertEq(domEl.innerText, "B")
+        assertEq(slowQueries.toVector, Vector.empty[String])
+      }
+
+      "noneDoesNotQueryFast" - {
+        val html = "<select><option>A</option><option>B</option></select>"
+        val (fast, fastQueries) = mkProbeSelect[E](html, capableSelected = false, liveSel = None)
+        val (slow, slowQueries) = mkProbeSelect[E](html, capableSelected = true, liveSel = None)
+        val both = DomZippersFastAndSlow[E, ProbeZipper, JsoupElement, JsoupElement, ProbeZipper, JsoupElement, JsoupElement](fast, slow)
+
+        val Right(col) = both.selectedOption
+        val Right(opt) = col.zippers
+        assertEq(opt.map(_.innerText), None)
+        assertEq(fastQueries.toVector, Vector.empty[String])
+        assertEq(slowQueries.toVector, Vector("option:checked"))
       }
     }
 
@@ -440,6 +657,43 @@ object DomZipperJsoupTest extends TestSuite {
         assertEq(calls, 0)
         assertEq(col.size, 6)
         assertEq(calls, 6)
+      }
+
+      "mapValidatesBeforeApplyingFn" - {
+        var calls = 0
+        val res = $("form")("select", 2 of 2).failToEither.collect01("option").map { z =>
+          calls += 1
+          z.innerText
+        }
+        assertLeftContains(res, "Expected [0,1] results, not 2.")
+        assertEq(calls, 0)
+      }
+
+      "mapDoesNotThrowBeforeValidatingCardinality" - {
+        val res = $("form")("select", 2 of 2).failToEither.collect01("option").map[String](_ =>
+          throw new RuntimeException("boom")
+        )
+        assertLeftContains(res, "Expected [0,1] results, not 2.")
+      }
+
+      "mapWithPrevCheckValidatesBeforeApplyingFn" - {
+        var calls = 0
+        val res = $("form")("select", 2 of 2).failToEither.collect1n("option").collect01.map { z =>
+          calls += 1
+          z.innerText
+        }
+        assertLeftContains(res, "Expected [0,1] results, not 2.")
+        assertEq(calls, 0)
+      }
+
+      "mapDomsValidatesBeforeApplyingFn" - {
+        var calls = 0
+        val res = $("form")("select", 2 of 2).failToEither.collect01("option").mapDoms { d =>
+          calls += 1
+          d.innerText
+        }
+        assertLeftContains(res, "Expected [0,1] results, not 2.")
+        assertEq(calls, 0)
       }
 
       "mapAndTraverseDomsAndExtracts" - {

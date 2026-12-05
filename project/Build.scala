@@ -26,6 +26,7 @@ object TestState {
     "-language:implicitConversions",
     "-language:higherKinds",
     "-language:existentials",
+    "-Wconf:msg=may.not.be.exhaustive:e"
   )
 
   def scalac2Flags = Seq(
