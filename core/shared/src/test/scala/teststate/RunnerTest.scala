@@ -792,6 +792,57 @@ object RunnerTest extends TestSuite {
           assertEq(r.stats.performedChecks, 1)
         }
       }
+
+      "pointBeforeAndAfter" - {
+        "evaluatedOncePerPhase" - {
+          val d = Dsl[Unit, Int, Unit]
+          var x = 0
+          var evals = 0
+          var checkedObs = Vector.empty[Int]
+          val pt = d.choosePoint("Choose") { os =>
+            evals += 1
+            d.test(s"obs=${os.obs}") { os2 => checkedObs :+= os2.obs; true }
+          }
+          val act = d.action("Act")(_ => x = 1) +> pt.beforeAndAfter
+          val r = Plan.action(act).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+          assertEq(r.result, Result.Pass)
+          assertEq(evals, 2)
+          assertEq(checkedObs, Vector(0, 1))
+          assertEq(r.stats.performedChecks, 2)
+        }
+
+        "attemptErrorReportedOnce" - {
+          val d = Dsl[Unit, Unit, Unit]
+          val pt = d.choosePointAttempt("Choose")(_ => Left("bad choice"))
+          val act = d.action("Act")(_ => ()) +> pt.beforeAndAfter
+          val r = Plan.action(act).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r.failed, true)
+          assertEq(r.stats.performedChecks, 1)
+          assertRun(r,
+            """
+              |✘ Act
+              |  ✘ Pre-conditions
+              |    ✘ Choose -- bad choice
+              |Performed 0 actions, 1 check.
+            """.stripMargin)
+        }
+
+        "exceptionReportedOnce" - {
+          val d = Dsl[Unit, Unit, Unit]
+          val pt = d.choosePoint("Choose")(_ => sys.error("boom"))
+          val act = d.action("Act")(_ => ()) +> pt.beforeAndAfter
+          val r = Plan.action(act).withoutObserver.withoutState.withoutRef.run()
+          assertEq(r.failed, true)
+          assertEq(r.stats.performedChecks, 1)
+          assertRun(r,
+            """
+              |✘ Act
+              |  ✘ Pre-conditions
+              |    ✘ Choose -- java.lang.RuntimeException: boom
+              |Performed 0 actions, 1 check.
+            """.stripMargin)
+        }
+      }
     }
 
     "realOrder" - {

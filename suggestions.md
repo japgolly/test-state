@@ -6,34 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 25. `PointOps.beforeAndAfter` duplicates `CoProduct` evaluation and produces duplicate errors/checks
-- **Location:** `core/shared/src/main/scala/teststate/core/PointOps.scala:19-20`
-- **Current Code:**
-```scala
-    def beforeAndAfter: Arounds[O, S, E] =
-      Sack.append(before, after)
-```
-- **Issue:** When `p` is a `Sack.CoProduct` (e.g., `choosePoint` / `choosePointAttempt`), `Sack.append(before, after)` creates two independent `CoProduct` nodes. `UnpackChecks.arounds` evaluates `p(ros)` twice before the action and twice after (4× total). If `p(ros)` fails or throws, two distinct `NamedError` instances are created and—because `UniqueListBuilder` deduplicates by `eq`—the same error is reported twice and double-counted in `stats.performedChecks`.
-- **Proposed Change:** Traverse the `Sack` once so each `CoProduct` is evaluated once per phase:
-```scala
-    def beforeAndAfter: Arounds[O, S, E] = {
-      def go(s: Points[O, S, E]): Arounds[O, S, E] =
-        s match {
-          case Sack.Value(Right(pt)) =>
-            Sack.Product(Vector(
-              Sack.Value(Right(Around.Point(pt, Before))),
-              Sack.Value(Right(Around.Point(pt, After))),
-            ))
-          case v @ Sack.Value(Left(_)) => v
-          case Sack.Product(ss)        => if (ss.isEmpty) Sack.empty else Sack.Product(ss map go)
-          case Sack.CoProduct(n, f)    => Sack.CoProduct(n, os => go(f(os)))
-        }
-      go(p)
-    }
-```
-
----
-
 ### 26. `ActionOps.times` on `CoProduct` (`chooseAction`) drops the `[i/n]` prefix from chosen action names (and `Value(Left(ne)).times(0)` still fails)
 - **Location:** `core/shared/src/main/scala/teststate/core/ActionOps.scala:388-397`
 - **Current Code:**
