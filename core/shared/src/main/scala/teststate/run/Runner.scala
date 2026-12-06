@@ -86,7 +86,7 @@ object Runner {
     case _ => true
   }
 
-  final def foreachSack[I, A](sack: Sack[I, A])(i: I)(err: (Name, Throwable) => Unit)(f: A => Unit): Boolean = {
+  private def foreachSackWithNameFn[I, A](sack: Sack[I, A])(i: I)(err: (NameFn[I], Throwable) => Unit)(f: A => Unit): Boolean = {
     var coproductFound = false
     def go(s: Sack[I, A]): Unit =
       s match {
@@ -96,15 +96,18 @@ object Runner {
           coproductFound = true
           ErrorHandler.id.attempt(p(i)) match {
             case Right(s) => go(s)
-            case Left(e)  => err(ErrorHandler.byToString.name(n, Some(i)), e.failure)
+            case Left(e)  => err(n, e.failure)
           }
       }
     go(sack)
     coproductFound
   }
 
-  def foreachSackE[A, B, E](s: SackE[A, B, E])(a: A)(f: NamedError[Failure[E]] Or B => Unit)(implicit r: ErrorHandler[E]) =
-    foreachSack(s)(a)((n, t) => f(Left(NamedError(n, r(t)))))(f)
+  final def foreachSack[I, A](sack: Sack[I, A])(i: I)(err: (Name, Throwable) => Unit)(f: A => Unit): Boolean =
+    foreachSackWithNameFn(sack)(i)((n, t) => err(ErrorHandler.byToString.name(n, Some(i)), t))(f)
+
+  def foreachSackE[A, B, E](s: SackE[A, B, E])(a: A)(f: NamedError[Failure[E]] Or B => Unit)(implicit r: ErrorHandler[E]): Boolean =
+    foreachSackWithNameFn(s)(a)((n, t) => f(Left(NamedError(r.name(n, Some(a)), r(t)))))(f)
 
   private case class ActionQueue[F[_], R, O, S, E](head: NamedError[Failure[E]] Or Action.Outer[F, R, O, S, E],
                                                    tail: Actions[F, R, O, S, E])

@@ -252,6 +252,20 @@ object RunnerTest extends TestSuite {
             |Performed 1 action, 0 checks.
           """.stripMargin)
       }
+
+      "chooseCheckNameUsesCustomErrorHandler" - {
+        val eh: ErrorHandler[String] = ErrorHandler(t => s"CUSTOM(${t.getMessage})")
+        val d = Dsl[Unit, Unit, Unit]
+        val badName: d.AssertionName = NameFn(_ => throw new RuntimeException("name boom"))
+        val inv = d.chooseInvariant(badName)(_ => throw new RuntimeException("body boom"))
+        val r = Plan(d.action("A")(_ => ()), inv).withObserver(d.observer.watch(()))(eh).withoutState.withoutRef.run()
+        assertRun(r,
+          """
+            |✘ Initial state.
+            |  ✘ Name exception: CUSTOM(name boom) -- CUSTOM(body boom)
+            |Performed 0 actions, 1 check.
+          """.stripMargin)
+      }
     }
 
     "refByName" - {

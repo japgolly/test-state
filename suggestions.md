@@ -6,35 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 28. `Runner.foreachSackE` ignores the test's `ErrorHandler[E]` when evaluating a throwing `CoProduct`'s `NameFn`
-- **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:47-65`
-- **Current Code:**
-```scala
-  final def foreachSack[I, A](sack: Sack[I, A])(i: I)(err: (Name, Throwable) => Unit)(f: A => Unit): Boolean = {
-    var coproductFound = false
-    def go(s: Sack[I, A]): Unit =
-      s match {
-        case Sack.Value(a)        => f(a)
-        case Sack.Product(ss)     => ss foreach go
-        case Sack.CoProduct(n, p) =>
-          coproductFound = true
-          ErrorHandler.id.attempt(p(i)) match {
-            case Right(s) => go(s)
-            case Left(e)  => err(ErrorHandler.byToString.name(n, Some(i)), e.failure)
-          }
-      }
-    go(sack)
-    coproductFound
-  }
-
-  def foreachSackE[A, B, E](s: SackE[A, B, E])(a: A)(f: NamedError[Failure[E]] Or B => Unit)(implicit r: ErrorHandler[E]) =
-    foreachSack(s)(a)((n, t) => f(Left(NamedError(n, r(t)))))(f)
-```
-- **Issue:** Line 57 hardcodes `ErrorHandler.byToString.name(n, Some(i))`, ignoring `r: ErrorHandler[E]` passed to `foreachSackE` (inconsistent with `Progress.prepareNext` line 117 and `History.Builder.add1` line 122).
-- **Proposed Change:** Extract a private helper `foreachSackWithNameFn[I, A](sack: Sack[I, A])(i: I)(err: (NameFn[I], Throwable) => Unit)(f: A => Unit): Boolean`, have `foreachSack` delegate with `ErrorHandler.byToString.name(n, Some(i))`, and have `foreachSackE` delegate with `r.name(n, Some(a))`.
-
----
-
 ### 29. `Runner.subtest` does not skip `Left(NamedError)` steps after an earlier failure, and `NamedError.name` is evaluated outside `ErrorHandler.name`
 - **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:655-661, 748-749` and `core/shared/src/main/scala/teststate/run/History.scala:127-128`
 - **Current Code:**
