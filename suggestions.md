@@ -6,31 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 29. `Runner.subtest` does not skip `Left(NamedError)` steps after an earlier failure, and `NamedError.name` is evaluated outside `ErrorHandler.name`
-- **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:655-661, 748-749` and `core/shared/src/main/scala/teststate/run/History.scala:127-128`
-- **Current Code:**
-```scala
-// Runner.scala:748-749
-            case Left(NamedError(n, e)) =>
-              EM.pure(p :+ History.Step(n, Fail(e)))
-
-// History.scala:127-128
-    def addNE(ne: NamedError[FE]): Unit =
-      this += Step(ne.name, Fail(ne.error))
-```
-- **Issue:**
-  1. When `p.failed` is already `true`, line 748 still records `Fail(e)` instead of `Skip` for a `Left(NamedError(n, e))` step (inconsistent with `Action.Outer` line 659 and `CoProduct` line 106).
-  2. `NamedError.name` can be a lazy `Name` (e.g., from `n(None)` in `ActionOps.pmapR`/`pmapO`, `CheckOps.pmapO`, `Dsl.chooseAttempt`). Neither `Runner.scala:749` nor `History.Builder.addNE` evaluates `n` through `attempt.name(...)`, so a throwing lazy `Name` escapes `Runner` and crashes during `ReportFormat.format`.
-- **Proposed Change:** In `Runner.scala:748-749`:
-```scala
-            case Left(NamedError(n, e)) =>
-              val name = attempt.name(NameFn.const(n), None)
-              EM.pure(p :+ History.Step(name, if (p.failed) Skip else Fail(e)))
-```
-  And evaluate `ne.name` safely via `attempt.name(NameFn.const(ne.name), None)` in `History.Builder.addNE` (keeping a compatibility overload if needed).
-
----
-
 ### 30. `ReportFormat.Default.format` throws `NullPointerException` when `DisplayError.display` returns `null`, and hardcodes a 6-space indent for multiline step names
 - **Location:** `core/shared/src/main/scala/teststate/run/ReportFormat.scala:69-75`
 - **Current Code:**

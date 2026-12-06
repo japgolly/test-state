@@ -266,6 +266,31 @@ object RunnerTest extends TestSuite {
             |Performed 0 actions, 1 check.
           """.stripMargin)
       }
+
+      "lazyThrowingNameInChooseActionAttempt" - {
+        val d = Dsl[Unit, Unit, Unit]
+        val badName: d.ActionName = NameFn(_ => Name(sys.error("lazy action name boom")))
+        val act = d.chooseActionAttempt(badName)(_ => Left("action err"))
+        val r = Plan.action(act).withoutObserver.withoutState.withoutRef.run()
+        assertRun(r,
+          """
+            |✘ Name exception: java.lang.RuntimeException: lazy action name boom -- action err
+            |Performed 0 actions, 0 checks.
+          """.stripMargin)
+      }
+
+      "lazyThrowingNameInChooseInvariantAttempt" - {
+        val d = Dsl[Unit, Unit, Unit]
+        val badName: d.AssertionName = NameFn(_ => Name(sys.error("lazy inv name boom")))
+        val inv = d.chooseInvariantAttempt(badName)(_ => Left("inv err"))
+        val r = Plan(d.action("A")(_ => ()), inv).withoutObserver.withoutState.withoutRef.run()
+        assertRun(r,
+          """
+            |✘ Initial state.
+            |  ✘ Name exception: java.lang.RuntimeException: lazy inv name boom -- inv err
+            |Performed 0 actions, 1 check.
+          """.stripMargin)
+      }
     }
 
     "refByName" - {

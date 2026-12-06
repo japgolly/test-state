@@ -461,7 +461,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
     var bA: History.Builder[E] = null
     if (checksPreA.errors.nonEmpty || checksPreA.befores.nonEmpty) {
       bA = History.newBuilder[E](stats)
-      checksPreA.errors foreach bA.addNE
+      checksPreA.errors foreach (bA.addNE(_))
       bA.addEach(checksPreA.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
     }
 
@@ -475,7 +475,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
           History.empty
         else {
           val bI = History.newBuilder[E](stats)
-          checksPreI.errors foreach bI.addNE
+          checksPreI.errors foreach (bI.addNE(_))
           bI.group(InvariantsName)
         }
       val p2 = p :+ History.parent(name, preA ++ preI)
@@ -582,7 +582,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
     // Post conditions
     val post = {
       val b = History.newBuilder[E](stats)
-      checksPostA.errors foreach b.addNE
+      checksPostA.errors foreach (b.addNE(_))
       b.addEach(hcsA)(
         c => c.check.name)(Some(BeforeAfter(p.ros, ros2)),
         c => c.before.flatMap(a => Tri failedOption c.check.test(a, ros2).noCause)) // Perform around-post
@@ -593,7 +593,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
     // Check invariants
     val invs = {
       val b = History.newBuilder[E](stats)
-      checksPostI.errors foreach b.addNE
+      checksPostI.errors foreach (b.addNE(_))
       b.addEach(hcsI)(
         c => c.check.name)(Some(BeforeAfter(p.ros, ros2)),
         c => c.before.flatMap(a => Tri failedOption c.check.test(a, ros2).noCause))
@@ -912,8 +912,10 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                               if (bI eq null) bI = History.newBuilder[E](stats)
                               bI
                             }
-                            if (checksPreI.errors.nonEmpty)
-                              checksPreI.errors foreach ensureBI().addNE
+                            if (checksPreI.errors.nonEmpty) {
+                              val b = ensureBI()
+                              checksPreI.errors foreach (b.addNE(_))
+                            }
                             val halfChecksI =
                               if (bI ne null) Vector.empty
                               else runHalfChecks(checksPreI.deltas, stepRos)
@@ -935,7 +937,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                                     History.empty
                                   else {
                                     val b = History.newBuilder[E](stats)
-                                    checksPostI.errors foreach b.addNE
+                                    checksPostI.errors foreach (b.addNE(_))
                                     b.addEach(halfChecksI)(
                                       c => c.check.name)(Some(BeforeAfter(stepRos, ros2)),
                                       c => c.before.flatMap(a => Tri failedOption c.check.test(a, ros2).noCause))
@@ -1061,7 +1063,8 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
             }
 
             case Left(NamedError(n, e)) =>
-              EM.pure(p :+ History.Step(n, Fail(e)))
+              val name = attempt.name(NameFn.const(n), None)
+              EM.pure(p :+ History.Step(name, if (p.failed) Skip else Fail(e)))
           }
 
         EM.map(processNextStep)(p => Progress.prepareNext(queue.tail, p.ros, p.history))
@@ -1084,7 +1087,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
           else {
             val b = History.newBuilder[E](stats)
             b.addEach(ps.iterator())(_.name)(ros.some, _.test(ros).noCause)
-            es.iterator().foreach(b.addNE)
+            es.iterator().foreach(b.addNE(_))
             History(History.parent(InitialState, b.history()))
           }
         }
