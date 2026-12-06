@@ -46,7 +46,7 @@ final class TodoObs($: DomZipperJs) {
 
   // Find the row first, then get its 2nd <td>
   private def summaryInt(name: String): Int =
-    summaryTable(s"tr:contains('$name')")("td", 2 of 2).innerText.toInt
+    summaryTable("tr", _.innerText.contains(name))("td", 2 of 2).innerText.toInt
 
   val summaryTotal    = summaryInt("Total")
   val summaryComplete = summaryInt("Complete")
