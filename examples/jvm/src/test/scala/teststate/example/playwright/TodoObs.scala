@@ -15,7 +15,7 @@ final class TodoObs($: DomZipperPlaywright) {
   val showingComplete: Boolean =
     showCompleteInput.checked
 
-  private val newForm = $("div > input").parent
+  private val newForm = $("form")
   val newItemInput    = newForm("input")
   val newItemButton   = newForm("button")
 
