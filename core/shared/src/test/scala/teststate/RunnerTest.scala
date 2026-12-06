@@ -845,6 +845,65 @@ object RunnerTest extends TestSuite {
       }
     }
 
+    "times" - {
+      "chooseActionPrefixesChosenNames" - {
+        val d = Dsl[Unit, Unit, Unit]
+        val doX = d.action("DoX")(_ => ())
+        val chosen = d.chooseAction("Pick")(_ => doX).times(3)
+        val r = Plan.action(chosen).withoutObserver.withoutState.withoutRef.run()
+        assertRun(r,
+          """
+            |✓ Pick (3 times)
+            |  ✓ [1/3] DoX
+            |  ✓ [2/3] DoX
+            |  ✓ [3/3] DoX
+            |✓ All pass.
+            |Performed 3 actions, 0 checks.
+          """.stripMargin)
+      }
+
+      "chooseActionEmptyPrefixesChoiceName" - {
+        val d = Dsl[Unit, Unit, Unit]
+        val chosen = d.chooseAction("Pick")(_ => d.emptyAction).times(2)
+        val r = Plan.action(chosen).withoutObserver.withoutState.withoutRef.run()
+        assertRun(r,
+          """
+            |✓ Pick (2 times)
+            |  ✓ [1/2] Pick
+            |  ✓ [2/2] Pick
+            |✓ All pass.
+            |Performed 0 actions, 0 checks.
+          """.stripMargin)
+      }
+
+      "failZeroTimesSkips" - {
+        val d = Dsl[Unit, Unit, Unit]
+        val failed0 = d.fail("Boom")("err").times(0)
+        val r = Plan.action(failed0).withoutObserver.withoutState.withoutRef.run()
+        assertEq(r.failed, false)
+        assertEq(r.result, Result.Skip)
+        assertRun(r,
+          """
+            |- Boom (0 times)
+            |- All skipped.
+          """.stripMargin)
+      }
+
+      "failPositiveTimesPrefixesName" - {
+        val d = Dsl[Unit, Unit, Unit]
+        val failed2 = d.fail("Boom")("err").times(2)
+        val r = Plan.action(failed2).withoutObserver.withoutState.withoutRef.run()
+        assertEq(r.failed, true)
+        assertRun(r,
+          """
+            |✘ Boom (2 times)
+            |  ✘ [1/2] Boom -- err
+            |  - [2/2] Boom
+            |Performed 0 actions, 0 checks.
+          """.stripMargin)
+      }
+    }
+
     "realOrder" - {
       var i = 0
       val dsl = Dsl[Unit, Unit, Unit]

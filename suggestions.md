@@ -6,41 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 26. `ActionOps.times` on `CoProduct` (`chooseAction`) drops the `[i/n]` prefix from chosen action names (and `Value(Left(ne)).times(0)` still fails)
-- **Location:** `core/shared/src/main/scala/teststate/core/ActionOps.scala:388-397`
-- **Current Code:**
-```scala
-        override def times[F[_], R, O, S, E](actions: Actions[F, R, O, S, E])(n: Int) =
-          actions match {
-            case Value(v)         => Value(v map (_ times n))
-            case CoProduct(nf, p) => _times(n, nf, f => CoProduct(nf map f, p)).lift
-            case Product(ss)      =>
-              if (ss.length == 1)
-                ss.head times n
-              else
-                _group(_anonGroupName(ss), ss).times(n).lift
-          }
-```
-- **Issue:**
-  1. Line 391 only modifies `nf`, not the actions returned by `p`. Because `Progress.prepareNext` discards `nf` when `p(ros)` is non-empty, `dsl.chooseAction("Pick")(_ => doX).times(3)` reports `DoX`, `DoX`, `DoX` instead of `[1/3] DoX`, `[2/3] DoX`, `[3/3] DoX`.
-  2. Line 390 leaves `Value(Left(ne)).times(0)` as `Value(Left(ne))`, so repeating it `0` times still fails (inconsistent with `Outer.times(0)` and `CoProduct.times(0)`).
-- **Proposed Change:**
-```scala
-        override def times[F[_], R, O, S, E](actions: Actions[F, R, O, S, E])(n: Int) =
-          actions match {
-            case Value(Right(o))  => Value(Right(o times n))
-            case Value(Left(ne))  => if (n == 0) _times(0, NameFn.const(ne.name), _ => Sack.empty).lift else actions
-            case CoProduct(nf, _) => _times(n, nf, f => actions.nameMod(f)).lift
-            case Product(ss)      =>
-              if (ss.length == 1)
-                ss.head times n
-              else
-                _group(_anonGroupName(ss), ss).times(n).lift
-          }
-```
-
----
-
 ### 27. `Runner.runPreChecks` mislabels `chooseInvariant` errors as `"Pre-conditions"` and allocates unnecessary builders
 - **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:389-405`
 - **Current Code:**

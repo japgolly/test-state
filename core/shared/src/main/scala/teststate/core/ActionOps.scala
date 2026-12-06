@@ -424,8 +424,9 @@ object ActionOps {
 
         override def times[F[_], R, O, S, E](actions: Actions[F, R, O, S, E])(n: Int) =
           actions match {
-            case Value(v)         => Value(v map (_ times n))
-            case CoProduct(nf, p) => _times(n, nf, f => CoProduct(nf map f, p)).lift
+            case Value(Right(o))  => Value(Right(o times n))
+            case Value(Left(ne))  => if (n == 0) _times(0, NameFn.const(ne.name), _ => Sack.empty).lift else actions
+            case CoProduct(nf, _) => _times(n, nf, f => actions.nameMod(f)).lift
             case Product(ss)      =>
               if (ss.length == 1)
                 ss.head times n
