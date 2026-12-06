@@ -750,6 +750,47 @@ object RunnerTest extends TestSuite {
           """.stripMargin)
       }
 
+      "invariantPreCheckErrorLabelledAsInvariants" - {
+        "withPreConditions" - {
+          val d = Dsl[Unit, Unit, Unit]
+          var calls = 0
+          val inv = d.chooseInvariantAttempt("ChooseInv") { _ =>
+            calls += 1
+            if (calls == 1) Right(d.emptyInvariant) else Left("bad inv")
+          }
+          val pre = d.test("Pre")(_ => true)
+          val act = pre +> d.action("A1")(_ => ())
+          val r = Plan(act, inv).withoutObserver.withoutState.withoutRef.run()
+          assertRun(r,
+            """
+              |✘ A1
+              |  ✓ Pre-conditions
+              |    ✓ Pre
+              |  ✘ Invariants
+              |    ✘ ChooseInv -- bad inv
+              |Performed 0 actions, 2 checks.
+            """.stripMargin)
+        }
+
+        "withoutPreConditions" - {
+          val d = Dsl[Unit, Unit, Unit]
+          var calls = 0
+          val inv = d.chooseInvariantAttempt("ChooseInv") { _ =>
+            calls += 1
+            if (calls == 1) Right(d.emptyInvariant) else Left("bad inv")
+          }
+          val act = d.action("A1")(_ => ())
+          val r = Plan(act, inv).withoutObserver.withoutState.withoutRef.run()
+          assertRun(r,
+            """
+              |✘ A1
+              |  ✘ Invariants
+              |    ✘ ChooseInv -- bad inv
+              |Performed 0 actions, 1 check.
+            """.stripMargin)
+        }
+      }
+
       "actionAddCheck" - {
         "multiAction" - {
           val d = Dsl[Unit, Int, Unit]

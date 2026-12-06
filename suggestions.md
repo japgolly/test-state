@@ -6,30 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 27. `Runner.runPreChecks` mislabels `chooseInvariant` errors as `"Pre-conditions"` and allocates unnecessary builders
-- **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:389-405`
-- **Current Code:**
-```scala
-      val checksPreI = UnpackChecks.invariants(invariants, p.ros)
-      val checksPreA = UnpackChecks.arounds(arounds, p.ros)
-      val checksPre = PreCheck(checksPreA, checksPreI)
-      val bI = History.newBuilder[E](stats)
-      val bA = History.newBuilder[E](stats)
-      checksPreA.errors foreach bA.addNE
-      checksPreI.errors foreach bI.addNE
-      bA.addEach(checksPreA.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
-      bI.addEach(checksPreI.befores)(_.name)(p.ros.some, _.test(p.ros).noCause)
-      val pre = PreCheck(bA.group(PreName), bI.group(PreName))
-      (pre, checksPre)
-```
-- **Issue:**
-  1. Line 399 calls `bI.group(PreName)` instead of `bI.group(InvariantsName)`. If a `chooseInvariant` fails during pre-check unpacking alongside passing pre-conditions in `arounds`, the report displays two sibling `"Pre-conditions"` blocks and mislabels the invariant error as `"Pre-conditions"`.
-  2. Line 398 (`bI.addEach(checksPreI.befores)...`) is dead work because `UnpackChecks.invariants` always returns `Nil` for `befores`.
-  3. Two `History.Builder`s (and their `VectorBuilder`s) are allocated per action even when there are no errors or `befores`.
-- **Proposed Change:** Only allocate `bA` when `checksPreA.errors.nonEmpty || checksPreA.befores.nonEmpty`, only allocate `bI` when `checksPreI.errors.nonEmpty` (grouping with `InvariantsName`), and remove line 398.
-
----
-
 ### 28. `Runner.foreachSackE` ignores the test's `ErrorHandler[E]` when evaluating a throwing `CoProduct`'s `NameFn`
 - **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:47-65`
 - **Current Code:**
