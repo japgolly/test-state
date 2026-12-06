@@ -67,9 +67,11 @@ object ReportFormat {
         appendResultFlag(step.result)
         sb append ' '
         val stepDesc1 = step.name.value
-        val stepDesc2 = stepDesc1.replace("\n", "\n      ")
-        val multilineStepDesc = stepDesc2.length != stepDesc1.length
-        sb append stepDesc2
+        val multilineStepDesc = stepDesc1.indexOf('\n') >= 0
+        if (multilineStepDesc)
+          sb append stepDesc1.replace("\n", s.eol + (s.indent * indent) + "  ")
+        else
+          sb append stepDesc1
         for (failure <- optionFailure) {
           val errorMsg = de.display(failure.failure)
           if (errorMsg.nonEmpty) {

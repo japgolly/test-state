@@ -6,33 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 30. `ReportFormat.Default.format` throws `NullPointerException` when `DisplayError.display` returns `null`, and hardcodes a 6-space indent for multiline step names
-- **Location:** `core/shared/src/main/scala/teststate/run/ReportFormat.scala:69-75`
-- **Current Code:**
-```scala
-        val stepDesc1 = step.name.value
-        val stepDesc2 = stepDesc1.replace("\n", "\n      ")
-        val multilineStepDesc = stepDesc2.length != stepDesc1.length
-        sb append stepDesc2
-        for (failure <- optionFailure) {
-          val errorMsg = de.display(failure.failure)
-          if (errorMsg.nonEmpty) {
-```
-- **Issue:**
-  1. Unlike `Report.scala:18` (`Option(displayError display err).filter(_.nonEmpty)`), line 75 calls `errorMsg.nonEmpty` directly. When `ErrorHandler[String](_.getMessage)` catches an exception with `getMessage == null` (e.g., `new NullPointerException()`), formatting throws `NullPointerException`.
-  2. Line 70 hardcodes 6 spaces (`"\n      "`), which only aligns at `indent == 2` with `s.indent == "  "` and a 1-char flag (`2*2 + 2 = 6`). At other depths (root, Groups, SubTests) or with custom `s.indent`, continuation lines are misaligned, and `String.replace` is called on every single-line step.
-- **Proposed Change:** Guard null with `if ((errorMsg ne null) && errorMsg.nonEmpty)` and compute the continuation indent dynamically:
-```scala
-        val stepDesc1 = step.name.value
-        val multilineStepDesc = stepDesc1.indexOf('\n') >= 0
-        if (multilineStepDesc)
-          sb append stepDesc1.replace("\n", "\n" + (s.indent * indent) + "  ")
-        else
-          sb append stepDesc1
-```
-
----
-
 ### 31. `History.resultStep` uses reference equality (`eq`), breaking `rootFailurePath` and `Report.failureReason` for structurally equal `Fail` instances
 - **Location:** `core/shared/src/main/scala/teststate/run/History.scala:37-38`
 - **Current Code:**

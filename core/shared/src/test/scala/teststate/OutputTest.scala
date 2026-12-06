@@ -1277,5 +1277,44 @@ object OutputTest extends TestSuite {
       assertEq(coloured.indent, "    ")
     }
 
+    "multilineStepIndent" - {
+      val a = dsl.action("Line 1\nLine 2")(_ => ())
+
+      "root" - {
+        test(a, dsl.emptyInvariant)(
+          """
+            |✓ Line 1
+            |  Line 2
+            |✓ All pass.
+            |Performed 1 action, 0 checks.
+          """.stripMargin)
+      }
+
+      "inGroup" - {
+        test(a.group("Grp"), dsl.emptyInvariant)(
+          """
+            |✓ Grp
+            |  ✓ Line 1
+            |    Line 2
+            |✓ All pass.
+            |Performed 1 action, 0 checks.
+          """.stripMargin)
+      }
+
+      "customIndent" - {
+        val r = Plan.action(a.group("Grp")).withoutObserver.withoutState.withoutRef.run()
+        val fmt = inspectionBaseSettings.copy(indent = "    ").alwaysShowChildren
+        assertMultiline(
+          r.format(fmt).trim,
+          """
+            |✓ Grp
+            |    ✓ Line 1
+            |      Line 2
+            |✓ All pass.
+            |Performed 1 action, 0 checks.
+          """.stripMargin.trim)
+      }
+    }
+
   }
 }
