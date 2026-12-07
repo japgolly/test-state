@@ -50,7 +50,7 @@ case class Report[+E](name: Option[Name], history: History[Failure[E]], stats: S
 
         case Some(e) =>
           // Because UndefinedBehaviourErrors (and presumably other fatal errors) freeze Scala.JS
-          val x = new RuntimeException(e.getMessage)
+          val x = new RuntimeException(e.toString)
           x.setStackTrace(e.getStackTrace)
           x
 

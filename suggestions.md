@@ -23,25 +23,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Low-Severity Defects, Cleanup & Test Suite Issues
 
-### 57. Minor correctness & API polish items across `core` and `ext-selenium`
-- **Locations:**
-  1. `core/shared/src/main/scala/teststate/core/checks.scala:137-142`: `Invariant.invariantInstanceNamedOps` eagerly evaluates `n(oba)` inside `NameFn.const(n(oba))` even when `rename`/`renameContextFree` discards the old name. Change `NameFn.const(n(oba))` to `NameFn(_ => n(oba))`.
-  2. `core/shared/src/main/scala/teststate/dsl/Dsl.scala:212-213, 224-228`: `FocusValue.test` and `testAround` evaluate by-name `focusName` eagerly (`desc(focusName)` instead of `Name(desc(focusName))`), and `FocusValue.test` evaluates `focusFn(os)` twice on failure (`error compose focusFn` + `testFn compose focusFn`). Cache `val a = focusFn(os)` (matching `testAround`).
-  3. `core/shared/src/main/scala/teststate/data/Sack.scala:26-28`: `Sack.Product.isEmpty` checks `contents.isEmpty`, returning `false` for nested empties like `Sack.Product(Vector(Sack.empty))`. Change to `contents.forall(_.isEmpty)`.
-  4. `core/shared/src/main/scala/teststate/run/ReportFormat.scala:184-188`: `StatsFormat._withoutTime` formats 1 retry as `"(with 1 retries)"`. Use `if (s.retries == 1) " retry)" else " retries)"`.
-  5. `core/shared/src/main/scala/teststate/run/Report.scala:51-55`: `Report.exception` wraps fatal errors with `new RuntimeException(e.getMessage)`, turning `StackOverflowError` (`getMessage == null`) into `RuntimeException: null` and losing the original exception type. Use `new RuntimeException(e.toString)`.
-  6. `core/shared/src/main/scala/teststate/data/ROS.scala:4, 31`: `OS` and `ROS` override `equals`/`hashCode` but not `toString`, producing opaque `teststate.data.OS@<hex>` in `Display.byToString` and `dsl.print(identity)`. Add `toString`.
-  7. `core/shared/src/main/scala/teststate/dsl/CollectionAssertions.scala:439-441`: `EqualIncludingOrder.Matched.errorString` returns `"Set members match."` (copy-pasted from `EqualIgnoringOrder.Matched` even though `EqualIncludingOrder` compares ordered sequences; note `CollectionAssertionsTest.scala:187` currently asserts this string).
-  8. `ext-selenium/src/main/scala/teststate/selenium/MultiBrowser.scala:102, 172-181`: `removeTab` matches browsers via `instances.indexWhere(_.driver eq driver)`, which breaks when tests use `null: WebDriver` or a shared mock driver across multiple browsers. Match on `browser.mutex eq mutex` instead.
-  9. **Unused / redundant type parameters:**
-     - `core/shared/src/main/scala/teststate/data/Or.scala:31, 49, 67, 140`: unused `B` on `Or.liftLeft[A, B](o: Option[A])`; redundant `C >: A`/`D >: B` on `map`, `set`, `leftMap` (breaks single-type-arg calls like `or.map[Int](...)`).
-     - `core/shared/src/main/scala/teststate/dsl/Dsl.scala:141`: unused `[U]` on `ActionB.full[U]`.
-     - `core/shared/src/main/scala/teststate/core/NamedOps.scala:54`: unused `I` on `sackInstanceNamedOpsBA[A, B, I]`.
-     - `ext-selenium/src/main/scala/teststate/selenium/Internal.scala:11`: unused `[A]` on `Fn0UnitExt[A]`.
-  10. `dom-zipper/js/src/main/scala/teststate/domzipper/DomZipperJsF.scala:134`: ScalaDoc typo (`expected to return \`A\`` should be `` `B` ``).
-
----
-
 ### 58. Dead code, duplicated code, and build cleanup
 - **Locations:**
   1. `core/shared/src/main/scala/teststate/run/Runner.scala:37-40`: `Runner.notRightRight` is unused AND broken (`case x: Right[_] => x.isLeft` is always `false`). Remove or fix (`case Right(x) => x.isLeft`) and `@deprecated`.

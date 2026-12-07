@@ -24,7 +24,7 @@ object Sack {
   }
 
   final case class Product[-I, +A](contents: Vector[Sack[I, A]]) extends Sack[I, A] {
-    override def isEmpty = contents.isEmpty
+    override def isEmpty = contents.forall(_.isEmpty)
   }
 
   final case class CoProduct[-I, +A](name: NameFn[I], produce: I => Sack[I, A]) extends Sack[I, A] {

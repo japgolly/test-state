@@ -135,7 +135,7 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   override def value: F[String] =
     dynamicMethod[Any](_.value).map(_.toString) orFail enrichErr(s".value failed on $dom.")
 
-  /** Cast DOM to [[js.Dynamic]] and invoke a method expected to return `A` if successful. */
+  /** Cast DOM to [[js.Dynamic]] and invoke a method expected to return `B` if successful. */
   def dynamicMethod[B](f: js.Dynamic => Any): Option[B] = {
     val raw = f(dom.asInstanceOf[js.Dynamic])
     if (raw == null || js.isUndefined(raw)) None else Some(raw.asInstanceOf[B])

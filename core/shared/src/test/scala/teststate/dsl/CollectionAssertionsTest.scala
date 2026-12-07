@@ -184,7 +184,7 @@ object CollectionAssertionsTest extends TestSuite {
         _ ("abc", "acb"), "Actual: 'a', 'b', 'c'\nExpect: 'a', 'c', 'b'")
 
       "equalIncludingOrderF" - testNoName(EqualIncludingOrder(false))(
-        _ ("qwe", "qwe"), "Set members match.")
+        _ ("qwe", "qwe"), "Elements match.")
 
       "elemChanges" - {
         "neg" - testNoName(ElemChanges(false))(

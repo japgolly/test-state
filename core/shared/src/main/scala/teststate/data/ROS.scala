@@ -2,6 +2,9 @@ package teststate.data
 
 
 sealed class OS[+O, +S](val obs: O, val state: S) {
+  override def toString: String =
+    s"OS(obs = $obs, state = $state)"
+
   override def hashCode(): Int =
     obs.## * 31 + state.##
 
@@ -29,6 +32,9 @@ object OS {
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 final class ROS[+R, +O, +S](val ref: R, override val obs: O, override val state: S) extends OS[O, S](obs, state) {
+  override def toString: String =
+    s"ROS(ref = $ref, obs = $obs, state = $state)"
+
   override def hashCode(): Int =
     ref.## + super.hashCode * 31
 

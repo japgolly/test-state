@@ -138,7 +138,7 @@ object Invariant {
     NamedOps((i, f) => i match {
       case Point(x) => Point(x renameBy f)
       case Delta(x) =>
-        Delta(x renameBy (n => NameFn(oba => f(NameFn.const(n(oba)))(oba.map(_.after)))))
+        Delta(x renameBy (n => NameFn(oba => f(NameFn(_ => n(oba)))(oba.map(_.after)))))
     })
 
   implicit def invariantInstanceDisplay[I, E]: Display[Invariant[I, E]] =

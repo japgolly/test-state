@@ -208,7 +208,7 @@ object ReportFormat {
           if (s.retries > 0) {
             sb append " (with "
             sb append s.retries
-            sb append " retries)"
+            sb append (if (s.retries == 1) " retry)" else " retries)")
           }
           ()
         }

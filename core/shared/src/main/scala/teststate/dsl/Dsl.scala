@@ -199,7 +199,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
     def updateBy(f: ROS => F[O => S]): Actions =
       full(i => EM.map(f(i))(os => Right(os.andThen(Right(_)))))
 
-    def full[U](f: ROS => F[E Or (O => E Or S)]): Actions = {
+    def full(f: ROS => F[E Or (O => E Or S)]): Actions = {
       val a1 = Action.Single[F, R, O, S, E](i => Some(() => f(i)))
       val a2 = actionMod(a1)
       Action.liftInner(a2)(actionName)
@@ -271,7 +271,10 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       test(desc, strErrorFn)(testFn)
 
     def test(desc: String => String, error: A => E)(testFn: A => Boolean): Points =
-      Dsl.this.test(desc(focusName), error compose focusFn)(testFn compose focusFn)
+      point(Name(desc(focusName))) { os =>
+        val a = focusFn(os)
+        if (testFn(a)) None else Some(error(a))
+      }
 
     def testAround(descSuffix: String)(testFn: (A, A) => Boolean)(implicit ev: String =:= E): Arounds =
       testAround(suffix(descSuffix))(testFn)
@@ -283,7 +286,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       testAround(desc, strErrorFn2)(testFn)
 
     def testAround(desc: String => String, error: (A, A) => E)(testFn: (A, A) => Boolean): Arounds =
-      around(desc(focusName))(focusFn)((a1, os) => {
+      around(Name(desc(focusName)))(focusFn)((a1, os) => {
         val a2 = focusFn(os)
         if (testFn(a1, a2)) None else Some(error(a1, a2))
       })

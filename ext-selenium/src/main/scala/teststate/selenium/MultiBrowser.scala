@@ -122,7 +122,7 @@ object MultiBrowser {
       private def createTabWithoutLocking(browserIndex: Int): Tab[D] = {
         val browser  = instances(browserIndex)
         var tab      = null: Tab[D]
-        tab          = browser.multiTab.openTab().afterClosed(removeTab(browser.driver, tab))
+        tab          = browser.multiTab.openTab().afterClosed(removeTab(browser.mutex, tab))
         val browser2 = browser.copy(tabs = browser.tabs :+ tab)
         instances    = instances.updated(browserIndex, browser2)
         tab
@@ -200,8 +200,8 @@ object MultiBrowser {
       }
 
       // Locks: outer
-      private def removeTab(driver: D, tab: Tab[D]): Unit = outerMutex {
-        instances.indexWhere(_.driver eq driver) match {
+      private def removeTab(mutex: Mutex, tab: Tab[D]): Unit = outerMutex {
+        instances.indexWhere(_.mutex eq mutex) match {
           case -1 =>
           case i =>
             val browser = instances(i)

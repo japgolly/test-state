@@ -457,7 +457,7 @@ object CollectionAssertions {
     }
 
     case object Matched extends Failure[Nothing] {
-      override def errorString = "Set members match."
+      override def errorString = "Elements match."
     }
   }
 
