@@ -479,7 +479,7 @@ object OutputTest extends TestSuite {
             |Performed 1 action, 0 checks.
           """.stripMargin)
 
-        "after" - t(a addCheck checkAround)(
+        "around" - t(a addCheck checkAround)(
           """
             |✘ Groupiness.
             |  ✘ Press button! -- BUTTON'S BROKEN

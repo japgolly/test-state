@@ -109,10 +109,25 @@ object CollectionAssertionsTest extends TestSuite {
           assertDefined("¬" + n, f(false, a, b, c, d), e)
         }
 
+      "contains" - {
+        for {d <- data; q <- List('a', 'b', 'c', 'z')} {
+          val e = d.contains(q)
+          def n = s"contains: [$d] $q"
+          assertDefined(n, Contains(true)(d, q), !e)
+          assertDefined("¬" + n, Contains(false)(d, q), e)
+        }
+      }
       "containsAll"  - test2("containsAll" , ContainsAll (_)(_, _), (d, s) => s.forall(d contains _))
       "containsAny"  - test2("containsAny" , ContainsAny (_)(_, _), (d, s) => s.exists(d contains _))
       "containsAny2" - test2("containsAny2", ContainsAny (_)(_, _), (d, s) => d.exists(s.contains))
       "containsOnly" - test2("containsOnly", ContainsOnly(_)(_, _), (d, s) => d.forall(s.contains))
+      "existenceOfAll" - {
+        for {d <- data; s <- dataSets} {
+          def n = s"existenceOfAll: [$d] $s"
+          assertDefined(n, ExistenceOfAll(true, d, s), !s.forall(d contains _))
+          assertDefined("¬" + n, ExistenceOfAll(false, d, s), d.exists(s.contains))
+        }
+      }
 
       "distinct" - test1("distinct", Distinct(_)(_), d => d.toArray.sorted.distinct.length == d.length)
 
@@ -126,6 +141,15 @@ object CollectionAssertionsTest extends TestSuite {
           (ea -- c) == (a -- b) &&
           (ed -- c) == (b -- a)
         })
+
+      "elemChangesMultiset" - {
+        assertDefined(ElemChanges(true)(ElemChanges.Args(List('a', 'a'), List('a', 'a', 'a'), Nil, List('a'))), false)
+        assertDefined(ElemChanges(true)(ElemChanges.Args(List('a', 'a'), List('a', 'a', 'a'), Nil, List('a', 'a'))), true)
+        assertDefined(ElemChanges(true)(ElemChanges.Args(List('a', 'a', 'b'), List('a', 'b'), List('a'), Nil)), false)
+        assertDefined(ElemChanges(true)(ElemChanges.Args(List('a', 'a', 'b'), List('a', 'b'), List('a', 'a'), Nil)), true)
+        assertDefined(ElemChanges(false)(ElemChanges.Args(List('a', 'a'), List('a', 'a', 'a'), Nil, List('a'))), true)
+        assertDefined(ElemChanges(false)(ElemChanges.Args(List('a', 'a'), List('a', 'a', 'a'), Nil, List('a', 'a'))), false)
+      }
 
       "forall" - test1("forall", (b, d) => Forall(b)(d.toList)(charPred), _ forall charPred)
 
@@ -208,6 +232,8 @@ object CollectionAssertionsTest extends TestSuite {
         "nameA" - assertEq(nameFn(None)       .value, "Bag: possible existence of Malazan.")
         "nameT" - assertEq(nameFn(Some(true)) .value, "Bag should contain Malazan.")
         "nameF" - assertEq(nameFn(Some(false)).value, "Bag shouldn't contain Malazan.")
+        "pos"   - testNoName(Contains(true))(_ ("abc", 'x'), "Not found: 'x'")
+        "neg"   - testNoName(Contains(false))(_ ("abc", 'b'), "")
       }
 
       "existenceOfAll" - {

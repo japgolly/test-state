@@ -358,7 +358,7 @@ object RetryTest extends TestSuite {
         val group = child.group("grp") <+ value.assert(123)
         val plan = Plan.action(queueUpdate >> group)
         val test = mkTest(plan).withRetryPolicy(retryPolicy)
-        test.run()
+        test.run().assert()
         assertEq(recordedObs, Vector(123))
       }
       "preCondRetrySubTestObsFresh" - {
@@ -367,7 +367,7 @@ object RetryTest extends TestSuite {
         val subtest = Plan.action(child).asAction("sub") <+ value.assert(123)
         val plan = Plan.action(queueUpdate >> subtest)
         val test = mkTest(plan).withRetryPolicy(retryPolicy)
-        test.run()
+        test.run().assert()
         assertEq(recordedSubObs, Vector(123))
       }
       "postCondFail" - {

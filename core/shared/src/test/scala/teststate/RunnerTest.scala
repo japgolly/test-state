@@ -518,7 +518,7 @@ object RunnerTest extends TestSuite {
         assertEq(i, 0)
       }
 
-      "action" - {
+      "checks" - {
         var i = 0
         val c = dsl.point("X")(_ => {i += 1; None}).skip
         val d = dsl.around("Y")(_ => {i += 1; i})((_, _) => {i += 1; None}).skip
