@@ -113,7 +113,8 @@ object Callbacks {
           val durStr = ReportFormat.Default.StatsFormat.sec1(dur.toScala)
           val state  = if (logState && () != ros.state) s" $blue${ros.state}$reset" else ""
           val obs    = if (logObs) s" $yellow${ros.obs}$reset" else ""
-          println(s"$icon ${name.value} $grey$durStr$reset$state$obs")
+          val err    = oe.fold("")(e => s" $red$e$reset")
+          println(s"$icon ${name.value} $grey$durStr$reset$state$obs$err")
         })
       }
     }
