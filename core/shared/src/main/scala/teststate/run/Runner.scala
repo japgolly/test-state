@@ -445,6 +445,9 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
   /** First arg is step.failed */
   private type PostCheckFn = Boolean => ROS => HH
 
+  private val emptyUnpackInvariants: OS[O, S] => UnpackChecks[List, O, S, E] =
+    _ => UnpackChecks.empty
+
   private def runHalfChecks(deltas: Iterable[Around.DeltaA[OS[O, S], E]], ros: ROS): Vector[HalfCheck[O, S, E]] =
     if (deltas.isEmpty)
       Vector.empty
@@ -472,14 +475,14 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
     failed
   }
 
-  private def runPreChecks(name      : Name,
-                           invariants: Invariants[O, S, E],
-                           arounds   : Arounds[O, S, E],
-                           collapse  : Boolean,
-                           p         : P): ActionResult.PreCheckFail[P] Or (PostCheckFn, (H, ROS, HH) => P) = {
+  private def runPreChecks(name            : Name,
+                           unpackInvariants: OS[O, S] => UnpackChecks[List, O, S, E],
+                           arounds         : Arounds[O, S, E],
+                           collapse        : Boolean,
+                           p               : P): ActionResult.PreCheckFail[P] Or (PostCheckFn, (H, ROS, HH) => P) = {
 
     // Perform before
-    val checksPreI = UnpackChecks.invariants(invariants, p.ros)
+    val checksPreI = unpackInvariants(p.ros)
     val checksPreA = UnpackChecks.arounds(arounds, p.ros)
     val checksPre = PreCheck(checksPreA, checksPreI)
 
@@ -539,7 +542,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
             if (failed)
               _ => PostCheckResults.empty
             else
-              ros => postChecks(halfChecksA, halfChecksI, checksPre, invariants, arounds, p, ros)
+              ros => postChecks(halfChecksA, halfChecksI, checksPre, unpackInvariants, arounds, p, ros)
 
         val postAction: (H, ROS, HH) => P = {
           case (step, ros2, hh) =>
@@ -583,13 +586,13 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
     withRetryF1I(Retry.Scope.PreConditions, EM.point(preCheckFn(p0).map((p0.ros, _))))(retry, retryCheckAround0)
   }
 
-  private def postChecks(hcsA      : Vector[HalfCheck[O, S, E]],
-                         hcsI      : Vector[HalfCheck[O, S, E]],
-                         checksPre : PreCheck[UnpackChecks[List, O, S, E]],
-                         invariants: Invariants[O, S, E],
-                         arounds   : Arounds[O, S, E],
-                         p         : P,
-                         ros2      : ROS): HH = {
+  private def postChecks(hcsA            : Vector[HalfCheck[O, S, E]],
+                         hcsI            : Vector[HalfCheck[O, S, E]],
+                         checksPre       : PreCheck[UnpackChecks[List, O, S, E]],
+                         unpackInvariants: OS[O, S] => UnpackChecks[List, O, S, E],
+                         arounds         : Arounds[O, S, E],
+                         p               : P,
+                         ros2            : ROS): HH = {
 
     // TODO This didn't work out as planned - redo unpackChecks stuff
     val checksPostA =
@@ -600,7 +603,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
 
     val checksPostI =
       if (checksPre.invariants.coproductFound)
-        UnpackChecks.invariants(invariants, ros2)
+        unpackInvariants(ros2)
       else
         checksPre.invariants
 
@@ -753,6 +756,31 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                       initROS: ROS,
                       summariseFinalResult: Boolean): F[P] = {
 
+    val invariants = nonInitialInvariants & test.invariants
+
+    val unpackInvariants: OS[O, S] => UnpackChecks[List, O, S, E] =
+      if (invariants.isEmpty)
+        emptyUnpackInvariants
+      else {
+        var cached: UnpackChecks[List, O, S, E] = null
+        os =>
+          val c = cached
+          if (c ne null)
+            c
+          else {
+            val u = UnpackChecks.invariants(invariants, os)
+            if (!u.coproductFound)
+              cached = u
+            u
+          }
+      }
+
+    val reObserve: () => F[FE Or (R, O)] =
+      () => EM.flatMap(refNoRetry()) {
+        case Right(ref) => EM.map(observeNoRetry(test, ref))(_.map((ref, _)))
+        case Left(e)    => EM.pure(Left(e))
+      }
+
     def start(actions: Actions[F, R, O, S, E], ros: ROS, history: H = History.empty) =
       go(Progress.prepareNext(actions, ros, history))
 
@@ -771,13 +799,6 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
               else {
                 val name = attempt.name(nameFn, ros.some)
 
-                val reObserve: () => F[FE Or (R, O)] =
-                  () => EM.flatMap(refNoRetry()) {
-                    case Right(ref) => EM.map(observeNoRetry(test, ref))(_.map((ref, _)))
-                    case Left(e)    => EM.pure(Left(e))
-                  }
-
-                val invariants = nonInitialInvariants & test.invariants
                 innerAction match {
 
                   // ===================================================================================================
@@ -785,7 +806,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
 
                     val actionResultF =
                       runAction(name, prepareAction, reObserve, p.ros, ros =>
-                        runPreChecks(name, invariants, check, true, p.copy(ros = ros)), p)
+                        runPreChecks(name, unpackInvariants, check, true, p.copy(ros = ros)), p)
 
                     def fail(f: (H, ROS, HH) => P, h: Name => H, rosFail: ROS) =
                       f(h(ActionName), rosFail, PostCheckResults.empty)
@@ -847,7 +868,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                     // Retry here doesn't make sense. This bit is pure and deterministic
                     attempt.attempt(cond.permit(p.ros)) match {
                       case Right(Right(true)) =>
-                        val preChecks1 = (p: P) => runPreChecks(name, invariants, check, false, p)
+                        val preChecks1 = (p: P) => runPreChecks(name, unpackInvariants, check, false, p)
                         def preChecksF = runPreChecksWithRetry(preChecks1, reObserve, p)
                         runWithChecksAround(preChecksF, run)
 
@@ -873,7 +894,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                             retryPostChecks(s.history, s.ros, postChks, reObserve))
                         }
                         val p0         = p.copy(history = History.empty)
-                        val preChecks1 = (p: P) => runPreChecks(name, Sack.empty, check, false, p)
+                        val preChecks1 = (p: P) => runPreChecks(name, emptyUnpackInvariants, check, false, p)
                         def preChecksF = runPreChecksWithRetry(preChecks1, reObserve, p0)
                         val logic      = runWithChecksAround(preChecksF, runFn)
                         EM.map(logic)(s => s.copy(history = p.history ++ s.history))
@@ -931,7 +952,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
 
                           case Right(nextState) =>
                             val sleepName  = sleepStepName(duration)
-                            val checksPreI = UnpackChecks.invariants(invariants, stepRos)
+                            val checksPreI = unpackInvariants(stepRos)
                             var bI: History.Builder[E] = null
                             def ensureBI(): History.Builder[E] = {
                               if (bI eq null) bI = History.newBuilder[E](stats)
@@ -955,7 +976,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                                 else {
                                   val checksPostI =
                                     if (checksPreI.coproductFound)
-                                      UnpackChecks.invariants(invariants, ros2)
+                                      unpackInvariants(ros2)
                                     else
                                       checksPreI
                                   if (checksPostI.errors.isEmpty && halfChecksI.isEmpty && checksPostI.afters.isEmpty)
@@ -1071,7 +1092,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                     // Retry here doesn't make sense. This bit is pure and deterministic
                     attempt.attempt(cond.permit(p.ros)) match {
                       case Right(Right(true)) =>
-                        val preChecks1 = (p: P) => runPreChecks(name, invariants, check, false, p)
+                        val preChecks1 = (p: P) => runPreChecks(name, unpackInvariants, check, false, p)
                         def preChecksF = runPreChecksWithRetry(preChecks1, reObserve, p)
                         runWithChecksAround(preChecksF, runLoop)
 

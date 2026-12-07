@@ -41,24 +41,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-### 51. `Runner.subtest` recomputes `nonInitialInvariants & test.invariants`, reallocates `reObserve`, and re-unpacks static invariants on every action
-- **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:390, 665-671`
-- **Current Code:**
-```scala
-// inside EM.tailrecA loop (per action):
-                val reObserve: () => F[FE Or (R, O)] =
-                  () => EM.point {
-                    val ref = refFn()
-                    observeNoRetry(test, ref).map((ref, _))
-                  }
-
-                val invariants = nonInitialInvariants & test.invariants
-```
-- **Issue:** Neither `reObserve` nor `invariants` depends on the current step `p`, yet both are recreated on every action (allocating and concatenating `Vector`s inside subtests). Furthermore, `UnpackChecks.invariants(invariants, p.ros)` traverses the entire `invariants` `Sack` and constructs 3 `UniqueListBuilder`s on every action even when `!coproductFound` (completely static invariants).
-- **Proposed Change:** Hoist `invariants` and `reObserve` out of `go` to `subtest` scope, and lazily cache the unpacked `UnpackChecks.invariants` result when `!coproductFound` so static invariants are unpacked once per `subtest`.
-
----
-
 ### 52. `Dsl.ActionB.apply` and `update` perform two nested `EM.map` calls per action execution
 - **Location:** `core/shared/src/main/scala/teststate/dsl/Dsl.scala:126-139`
 - **Current Code:**
