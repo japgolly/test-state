@@ -45,20 +45,26 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
   private def cmap[C[_]](runF: Fast => DomCollection[FastF, F, C, FX, FD],
                          runS: Slow => DomCollection[SlowF, F, C, SX, SD]) = {
     val colF = runF(fast)
-    lazy val colS = slow().map(runS)
     val C = colF.C
-    val rawResults = Vector.tabulate(colF.size) { i =>
-      val f = colF.rawResults(i)
-      lazy val s = colS.flatMap { cs =>
-        F.flatMap(cs.zippers) { _ =>
-          val rs = cs.rawResults
-          if (rs.isDefinedAt(i))
-            F.pass(rs(i))
-          else
-            F.fail[Slow](cs.enrichErr(s"Inconsistency detected: element $i missing in slow DOM (found ${rs.length})."))
+    val rawResults = pos.isSlowOnly match {
+      case Some(ev) =>
+        colF.rawResults.map(f =>
+          FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f, () => F.pass(ev(f)), isCapableFn, pos.isSlowOnly).toDomZipper(peek))
+      case None =>
+        lazy val colS = slow().map(runS)
+        Vector.tabulate(colF.size) { i =>
+          val f = colF.rawResults(i)
+          lazy val s = colS.flatMap { cs =>
+            F.flatMap(cs.zippers) { _ =>
+              val rs = cs.rawResults
+              if (rs.isDefinedAt(i))
+                F.pass(rs(i))
+              else
+                F.fail[Slow](cs.enrichErr(s"Inconsistency detected: element $i missing in slow DOM (found ${rs.length})."))
+            }
+          }
+          FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f, () => s, isCapableFn).toDomZipper(peek)
         }
-      }
-      FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f, () => s, isCapableFn).toDomZipper(peek)
     }
     new DomCollection[({ type L[X[_], Y] = DomZippersFastAndSlow[X, Dom, Y] })#L, F, C, Dom, A](
       enrichErr  = colF.enrichErr,
@@ -127,7 +133,7 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
   override def selectedOption =
     tagName.toUpperCase match {
       case "SELECT" =>
-        if (fast.isCapable(DomZipper.Capability.Selected))
+        if (fast.isCapable(DomZipper.Capability.Selected) || pos.isSlowOnly.isDefined)
           super.selectedOption
         else {
           type Res = DomCollection[({ type L[X[_], Y] = DomZippersFastAndSlow[X, Dom, Y] })#L, F, Option, Dom, A]
@@ -210,16 +216,17 @@ object DomZippersFastAndSlow {
     FastAndSlow[F, Fast, FX, FD, Slow, SX, SD](fast, () => F.pass(slow), capabilities.contains).toDomZipperRoot
   }
 
-  /** Uses the same underlying zipper in both the fast and slow slots. */
+  /** Uses the given zipper exclusively without duplicating queries. */
   def slowOnly[F[_], Z[f[_], a] <: DomZipper[f, D, a, Z], D, A](slow: Z[F, A])(implicit F: ErrorHandler[F]): AtHome[F, A] =
-    apply[F, Z, D, A, Z, D, A](slow, slow)
+    FastAndSlow[F, Z, D, A, Z, D, A](slow, () => F.pass(slow), slow.isCapable, Some(implicitly[Z[F, A] =:= Z[F, A]])).toDomZipperRoot
 
   final case class FastAndSlow[F[_],
                                FastF[f[_], a] <: DomZipper[f, FX, a, FastF], FX, FD,
                                SlowF[f[_], a] <: DomZipper[f, SX, a, SlowF], SX, SD
                              ](fast: FastF[F, FD],
                                slow: () => F[SlowF[F, SD]],
-                               isCapableFn: DomZipper.Capability => Boolean)
+                               isCapableFn: DomZipper.Capability => Boolean,
+                               isSlowOnly: Option[FastF[F, FD] =:= SlowF[F, SD]] = None)
                               (implicit val F: ErrorHandler[F]) {
 
     type Fast = FastF[F, FD]
@@ -227,14 +234,22 @@ object DomZippersFastAndSlow {
     type Dom = () => F[SD]
 
     def bimap(f: Fast => Fast, s: Slow => Slow): FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD] = {
-      lazy val ss = slow().map(s)
-      FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f(fast), () => ss, isCapableFn)
+      val f2 = f(fast)
+      val s2: () => F[Slow] = isSlowOnly match {
+        case Some(ev) => () => F.pass(ev(f2))
+        case None     => lazy val ss = slow().map(s); () => ss
+      }
+      FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f2, s2, isCapableFn, isSlowOnly)
     }
 
-    def bimapF(f: Fast => F[Fast], s: Slow => F[Slow]): F[FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD]] = {
-      lazy val ss = slow().flatMap(s)
-      f(fast).map(FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](_, () => ss, isCapableFn))
-    }
+    def bimapF(f: Fast => F[Fast], s: Slow => F[Slow]): F[FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD]] =
+      isSlowOnly match {
+        case Some(ev) =>
+          f(fast).map(f2 => FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f2, () => F.pass(ev(f2)), isCapableFn, isSlowOnly))
+        case None =>
+          lazy val ss = slow().flatMap(s)
+          f(fast).map(FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](_, () => ss, isCapableFn))
+      }
 
     val rootRomFn: FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD] => Dom =
       f => () => f.slow().map(_.extract)
@@ -266,7 +281,7 @@ object DomZippersFastAndSlow {
     def toDomZipperRoot = toDomZipper(rootRomFn)
 
     def slowOnly(): F[FastAndSlow[F, SlowF, SX, SD, SlowF, SX, SD]] =
-      slow().map(s => FastAndSlow(s, () => F.pass(s), s.isCapable))
+      slow().map(s => FastAndSlow(s, () => F.pass(s), s.isCapable, Some(implicitly[Slow =:= Slow])))
   }
 
 }

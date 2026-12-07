@@ -796,6 +796,46 @@ object DomZipperJsoupTest extends TestSuite {
       assertEq(checks, 1)
     }
 
+    "slowOnlyNoDuplicateQueries" - {
+      implicit val eh: ErrorHandler[ErrorHandler.Id] = ErrorHandler.Throw
+
+      def mkProbe(html: String) = {
+        val queries = ListBuffer.empty[String]
+        implicit val eng: DomZipper.CssSelEngine[JsoupElement, JsoupElement] =
+          DomZipper.CssSelEngine { (css, parent) =>
+            queries += css
+            parent.select(css)
+          }
+        val el = Jsoup.parse(s"<html><body>$html</body></html>").selectFirst("body")
+        val z = new ProbeZipper[ErrorHandler.Id, JsoupElement](
+          DomZipperBase.Layers init Layer("body", "", JsoupElement(el)),
+          _.latest.dom,
+          capableSelected = true)
+        (z, queries)
+      }
+
+      "direct" - {
+        val (probe, queries) = mkProbe("<div><ul><li>a</li><li>b</li></ul></div>")
+        val slow = DomZippersFastAndSlow.slowOnly[ErrorHandler.Id, ProbeZipper, JsoupElement, JsoupElement](probe)
+        val div = slow("div")
+        val items = div.collect0n("li").zippers
+        assertEq(items.map(_.dom().innerText), Vector("a", "b"))
+        assertEq(queries.toList, List("div", "li"))
+      }
+
+      "viaBothSlowOnly" - {
+        val html = "<div><ul><li>a</li><li>b</li></ul></div>"
+        val fast = DomZipperJsoup.parseBody(html)
+        val (probe, queries) = mkProbe(html)
+        val both = DomZippersFastAndSlow[ErrorHandler.Id, DomZipperJsoupF, JsoupElement, JsoupElement, ProbeZipper, JsoupElement, JsoupElement](fast, probe)
+        val slow = both.slowOnly()
+        val div = slow("div")
+        val items = div.collect0n("li").zippers
+        assertEq(items.map(_.dom().innerText), Vector("a", "b"))
+        assertEq(queries.toList, List("div", "li"))
+      }
+    }
+
   }
 
 }

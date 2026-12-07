@@ -23,24 +23,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Performance & Allocation Optimisations
 
-### 48. `DomZippersFastAndSlow.slowOnly` executes every navigation/collection query twice (2× WebDriver round-trips)
-- **Location:** `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZippersFastAndSlow.scala:71-73, 199-201, 254-255`
-- **Current Code:**
-```scala
-  def slowOnly(): F[DomZippersFastAndSlow[F, Dom, Dom]] =
-    pos.slowOnly().map(_.toDomZipperRoot)
-...
-  def slowOnly[F[_], Z[f[_], a] <: DomZipper[f, D, a, Z], D, A](slow: Z[F, A])(implicit F: ErrorHandler[F]): AtHome[F, A] =
-    apply[F, Z, D, A, Z, D, A](slow, slow)
-...
-    def slowOnly(): F[FastAndSlow[F, SlowF, SX, SD, SlowF, SX, SD]] =
-      slow().map(s => FastAndSlow(s, () => F.pass(s), s.isCapable))
-```
-- **Issue:** Putting the same slow zipper in both the `fast` and `slow` slots runs every `apply`, `child`, `parent`, `collect*`, and `children*` query eagerly on `fast` *and* queues an identical query on `slow`, doubling WebDriver round-trips (`2k` instead of `k`) and risking desync if the DOM changes between navigation and `.dom()`.
-- **Proposed Change:** Since `DomZippersFastAndSlow` is `sealed`, add a private `SlowOnly` subclass storing only a single underlying zipper `Z[F, SD]` and `peek`, delegating directly to it with zero duplicate queries (keeping `FastAndSlow#slowOnly()` intact for binary compatibility).
-
----
-
 ### 54. `Retry.Policy.retryFnI` evaluates `failed(initialA)` twice, takes an extra `tailrec` step on success, and `Policy.never` allocates & calls `EM.now` per failure
 - **Location:** `core/shared/src/main/scala/teststate/run/Retry.scala:34-65`
 - **Issue:**
