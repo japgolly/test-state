@@ -6,22 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 40. `JsoupElement.parent` returns `Document` (`#root`) for `<html>`, desyncing `FastDomZipperSelenium.html(driver).parent` from `DomZipperSelenium`
-- **Location:** `dom-zipper-jsoup/src/main/scala/teststate/domzipper/jsoup/JsoupElement.scala:21-22`
-- **Current Code:**
-```scala
-  def parent: Option[JsoupElement] =
-    Option(underlying.parent).map(JsoupElement.apply)
-```
-- **Issue:** In DOM standards, `Document` is not an `Element`, so both `DomZipperJs.root.parent` and `DomZipperSelenium.html(driver).parent` fail cleanly. Because Jsoup's `Document extends Element` (`#root`), `<html>.parent()` returns `Document`. Consequently, `FastDomZipperSelenium.failToOption.html(driver).parent` eagerly succeeds on `fast` and returns `Some(...)` (disagreeing with `DomZipperSelenium.failToOption.html(driver).parent == None`), then fails later when `.dom()` is called.
-- **Proposed Change:** Filter out `org.jsoup.nodes.Document`:
-```scala
-  def parent: Option[JsoupElement] =
-    Option(underlying.parent).filterNot(_.isInstanceOf[org.jsoup.nodes.Document]).map(JsoupElement.apply)
-```
-
----
-
 ### 41. `DomZipperJsF.matches` and `DomZipperJsoupF.matches` bypass `ErrorHandler[F]` on invalid CSS selectors
 - **Location:** `dom-zipper/js/src/main/scala/teststate/domzipper/DomZipperJsF.scala:111-112` and `dom-zipper-jsoup/src/main/scala/teststate/domzipper/jsoup/DomZipperJsoupF.scala:93-94`
 - **Current Code:**

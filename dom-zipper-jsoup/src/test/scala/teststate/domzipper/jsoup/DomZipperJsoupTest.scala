@@ -754,6 +754,13 @@ object DomZipperJsoupTest extends TestSuite {
     "find" -
       assertEq($.find("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
 
+    "htmlParentIsNone" - {
+      val html = DomZipperJsoup.failToOption.parseHtml("<div>hi</div>")
+      assert(html.parent.isEmpty)
+      val body = DomZipperJsoup.failToOption.parseBody("<div>hi</div>")
+      assertEq(body.parent.map(_.tagName), Some("html"))
+    }
+
   }
 
 }
