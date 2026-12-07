@@ -5,9 +5,18 @@ import cats.arrow.Profunctor
 import teststate.Exports._
 import teststate.{typeclass => T}
 
-trait CatsSupport extends T.Equal.ImplicitsLowPri {
+trait CatsSupportLowPri extends T.Equal.ImplicitsLowPri {
 
-  implicit def catsMonoidMonoComposableEmpty[Op, A](implicit e: Empty[A], c: T.PolyComposable.Mono[Op, A]): Monoid[A] =
+  implicit def catsMonoidMonoComposableSeq[A](implicit e: Empty[A], c: T.PolyComposable.Mono[T.PolyComposable.SeqOp, A]): Monoid[A] =
+    new Monoid[A] {
+      override def empty               = e.instance
+      override def combine(x: A, y: A) = c.compose(x, y)
+    }
+}
+
+trait CatsSupport extends CatsSupportLowPri {
+
+  implicit def catsMonoidMonoComposableAnd[A](implicit e: Empty[A], c: T.PolyComposable.Mono[T.PolyComposable.AndOp, A]): Monoid[A] =
     new Monoid[A] {
       override def empty               = e.instance
       override def combine(x: A, y: A) = c.compose(x, y)

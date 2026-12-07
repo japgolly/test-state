@@ -33,6 +33,14 @@ object CatsSupportTest {
     test[Int]
     test[U]
     test[E]
+
+    val d = Dsl[Unit, Int, Int]
+    val mPoints     = cats.Monoid[d.Points]
+    val mArounds    = cats.Monoid[d.Arounds]
+    val mInvariants = cats.Monoid[d.Invariants]
+    val mActions    = cats.Monoid[d.Actions]
+    val mPlan       = cats.Monoid[d.Plan]
+    val mStats      = cats.Monoid[Report.Stats]
   }
 
   object Test2 {
@@ -40,5 +48,13 @@ object CatsSupportTest {
     test[Int]
     test[U]
     test[E]
+
+    val d = Dsl[Unit, Int, Int]
+    val mPoints     = cats.Monoid[d.Points]
+    val mArounds    = cats.Monoid[d.Arounds]
+    val mInvariants = cats.Monoid[d.Invariants]
+    val mActions    = cats.Monoid[d.Actions]
+    val mPlan       = cats.Monoid[d.Plan]
+    val mStats      = cats.Monoid[Report.Stats]
   }
 }

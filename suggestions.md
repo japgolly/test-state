@@ -6,39 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 43. `ExtCats.catsMonoidMonoComposableEmpty` is ambiguous for `Monoid[Points[O, S, E]]`
-- **Location:** `ext-cats/shared/src/main/scala/teststate/ExtCats.scala:10-14`
-- **Current Code:**
-```scala
-  implicit def catsMonoidMonoComposableEmpty[Op, A](implicit e: Empty[A], c: T.PolyComposable.Mono[Op, A]): Monoid[A] =
-    new Monoid[A] {
-      override def empty               = e.instance
-      override def combine(x: A, y: A) = c.compose(x, y)
-    }
-```
-- **Issue:** Because `Op` is unconstrained and `Points[O, S, E]` has two `PolyComposable.Mono` instances (`CoreComposition.Implicits.checksMonoComposable` for `AndOp` and `CoreComposition2.Implicits.pointsMonoComposable` for `HPSeqOp`) at equal priority, resolving `Monoid[Points[O, S, E]]` (e.g., `List[dsl.Points].combineAll`) fails to compile with an ambiguous implicit error on both Scala 2.13 and Scala 3.3.
-- **Proposed Change:** Split into prioritized `AndOp` and `SeqOp` implicits (matching `PolyComposable.ToOps`):
-```scala
-trait ExtCatsLowPri extends T.Equal.ImplicitsLowPri {
-  implicit def catsMonoidMonoComposableSeq[A](implicit e: Empty[A], c: T.PolyComposable.Mono[T.PolyComposable.SeqOp, A]): Monoid[A] =
-    new Monoid[A] {
-      override def empty               = e.instance
-      override def combine(x: A, y: A) = c.compose(x, y)
-    }
-}
-
-trait ExtCats extends ExtCatsLowPri {
-  implicit def catsMonoidMonoComposableAnd[A](implicit e: Empty[A], c: T.PolyComposable.Mono[T.PolyComposable.AndOp, A]): Monoid[A] =
-    new Monoid[A] {
-      override def empty               = e.instance
-      override def combine(x: A, y: A) = c.compose(x, y)
-    }
-  ...
-}
-```
-
----
-
 ### 44. Build configuration defects (`sourceMapsToGithub`, `Test / scalacOptions`, `scalafix.sbt`, unused `extCats` dependency, `CI` env var forwarding)
 - **Locations:**
   1. `project/Lib.scala:67`: `val a = p.base.toURI.toString.replaceFirst("[^/]+/?$", "")` — For all 5 `crossProject` JS modules (`coreJS`, `domZipperJS`, `extCatsJS`, `extNyayaJS`, `utilJS`), `p.base` is `<repo>/<module>/js` (two levels deep). Stripping only one segment produces 404 GitHub source-map URLs missing `<module>/`.
