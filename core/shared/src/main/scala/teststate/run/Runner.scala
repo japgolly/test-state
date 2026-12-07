@@ -109,8 +109,14 @@ object Runner {
   def foreachSackE[A, B, E](s: SackE[A, B, E])(a: A)(f: NamedError[Failure[E]] Or B => Unit)(implicit r: ErrorHandler[E]): Boolean =
     foreachSackWithNameFn(s)(a)((n, t) => f(Left(NamedError(r.name(n, Some(a)), r(t)))))(f)
 
+  private sealed trait ActionStack[+A]
+  private object ActionStack {
+    case object End extends ActionStack[Nothing]
+    final case class Slice[+A](as: Vector[A], idx: Int, next: ActionStack[A]) extends ActionStack[A]
+  }
+
   private case class ActionQueue[F[_], R, O, S, E](head: NamedError[Failure[E]] Or Action.Outer[F, R, O, S, E],
-                                                   tail: Actions[F, R, O, S, E])
+                                                   tail: ActionStack[Actions[F, R, O, S, E]])
 
   private case class Progress[F[_], R, O, S, E](queue  : Option[ActionQueue[F, R, O, S, E]],
                                                 ros    : ROS[R, O, S],
@@ -124,51 +130,70 @@ object Runner {
   }
 
   private object Progress {
-    @tailrec
     def prepareNext[F[_], R, O, S, E](actions: Actions[F, R, O, S, E],
                                       ros    : ROS[R, O, S],
-                                      history: History[Failure[E]])(implicit r: ErrorHandler[E]): Progress[F, R, O, S, E] = {
+                                      history: History[Failure[E]])(implicit r: ErrorHandler[E]): Progress[F, R, O, S, E] =
+      prepareNext(actions, ActionStack.End, ros, history)
 
-      type As = Actions[F, R, O, S, E]
-      type Ret = Name Or (NamedError[Failure[E]] Or Action.Outer[F, R, O, S, E])
-
-      @tailrec
-      def queue(subject: As, tail: As): Option[(Ret, As)] =
-        subject match {
-          case Sack.Value(a) =>
-            Some((Right(a), tail))
-
-          case Sack.Product(as) =>
-            as.length match {
-              case 0 if tail.isEmpty => None
-              case 0                 => queue(tail, Sack.empty)
-              case 1                 => queue(as.head, tail)
-              case _                 => queue(as.head, Sack.append(Sack.Product(as.tail), tail))
-            }
-
-          case Sack.CoProduct(n, p) =>
-            def name = r.name(n, None)
-            if (history.failed) {
-              Some((Right(Right(Action.Outer.skip(name))), tail))
-            } else
-              r.attempt(p(ros)) match {
-                case Right(as) =>
-                  if (as.isEmpty) {
-                    val name2 = r.name(n, ros.some)
-                    Some((Left(name2), tail))
-                  } else
-                    queue(as, tail)
-                case Left(e) =>
-                  Some((Right(Left(NamedError(r.name(n, ros.some), e))), tail))
-              }
-        }
-
-      queue(actions, Sack.empty) match {
-        case Some((Right(result), tail)) => Progress(Some(ActionQueue(result, tail)), ros, history)
-        case None                        => Progress(None, ros, history)
-        case Some((Left(name), tail))    => prepareNext(tail, ros, history :+ History.Step(name, Result.Pass))
+    def advance[F[_], R, O, S, E](tail   : ActionStack[Actions[F, R, O, S, E]],
+                                  ros    : ROS[R, O, S],
+                                  history: History[Failure[E]])(implicit r: ErrorHandler[E]): Progress[F, R, O, S, E] =
+      tail match {
+        case ActionStack.End =>
+          Progress(None, ros, history)
+        case ActionStack.Slice(as, idx, next) =>
+          val nextTail = if (idx + 1 < as.length) ActionStack.Slice(as, idx + 1, next) else next
+          prepareNext(as(idx), nextTail, ros, history)
       }
-    }
+
+    @tailrec
+    private def prepareNext[F[_], R, O, S, E](subject: Actions[F, R, O, S, E],
+                                              tail   : ActionStack[Actions[F, R, O, S, E]],
+                                              ros    : ROS[R, O, S],
+                                              history: History[Failure[E]])(implicit r: ErrorHandler[E]): Progress[F, R, O, S, E] =
+      subject match {
+        case Sack.Value(a) =>
+          Progress(Some(ActionQueue(a, tail)), ros, history)
+
+        case Sack.Product(as) =>
+          as.length match {
+            case 0 =>
+              tail match {
+                case ActionStack.End =>
+                  Progress(None, ros, history)
+                case ActionStack.Slice(ts, idx, next) =>
+                  val nextTail = if (idx + 1 < ts.length) ActionStack.Slice(ts, idx + 1, next) else next
+                  prepareNext(ts(idx), nextTail, ros, history)
+              }
+            case 1 =>
+              prepareNext(as(0), tail, ros, history)
+            case _ =>
+              prepareNext(as(0), ActionStack.Slice(as, 1, tail), ros, history)
+          }
+
+        case Sack.CoProduct(n, p) =>
+          def name = r.name(n, None)
+          if (history.failed) {
+            Progress(Some(ActionQueue(Right(Action.Outer.skip(name)), tail)), ros, history)
+          } else
+            r.attempt(p(ros)) match {
+              case Right(as) =>
+                if (as.isEmpty) {
+                  val name2 = r.name(n, ros.some)
+                  val history2 = history :+ History.Step(name2, Result.Pass)
+                  tail match {
+                    case ActionStack.End =>
+                      Progress(None, ros, history2)
+                    case ActionStack.Slice(ts, idx, next) =>
+                      val nextTail = if (idx + 1 < ts.length) ActionStack.Slice(ts, idx + 1, next) else next
+                      prepareNext(ts(idx), nextTail, ros, history2)
+                  }
+                } else
+                  prepareNext(as, tail, ros, history)
+              case Left(e) =>
+                Progress(Some(ActionQueue(Left(NamedError(r.name(n, ros.some), e)), tail)), ros, history)
+            }
+      }
   }
 
   final class RefEq[+A <: AnyRef](val value: A) {
@@ -1067,7 +1092,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
               EM.pure(p :+ History.Step(name, if (p.failed) Skip else Fail(e)))
           }
 
-        EM.map(processNextStep)(p => Progress.prepareNext(queue.tail, p.ros, p.history))
+        EM.map(processNextStep)(p => Progress.advance(queue.tail, p.ros, p.history))
       }
 
     def runInvariants(ros: ROS): (ROS, H) = {

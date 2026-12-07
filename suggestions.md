@@ -41,23 +41,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-### 50. `Runner.Progress.prepareNext` causes O(N²) tail copying on `CoProduct`s yielding multi-element `Product`s and allocates per step
-- **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:67-68, 96-102`
-- **Current Code:**
-```scala
-          case Sack.Product(as) =>
-            as.length match {
-              case 0 if tail.isEmpty => None
-              case 0                 => queue(tail, Sack.empty)
-              case 1                 => queue(as.head, tail)
-              case _                 => queue(as.head, Sack.append(Sack.Product(as.tail), tail))
-            }
-```
-- **Issue:** When `N` `CoProduct`s each expand to multi-element `Product`s ahead of a long `tail`, `Sack.append(Sack.Product(as.tail), tail)` copies all remaining `N - i` elements on each step (O(N²)). Even for flat `Product`s (e.g., 100,000 actions), `as.tail` and `Sack.Product(...)` allocate on every step.
-- **Proposed Change:** Replace `ActionQueue.tail: Actions` with a lightweight private cursor stack (`End` / `Slice(as: Vector[Actions], idx: Int, next: ActionStack)` / `Push(a: Actions, next: ActionStack)`), giving O(1) pushes and zero `Vector.tail` / `Sack.Product` allocations.
-
----
-
 ### 51. `Runner.subtest` recomputes `nonInitialInvariants & test.invariants`, reallocates `reObserve`, and re-unpacks static invariants on every action
 - **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:390, 665-671`
 - **Current Code:**

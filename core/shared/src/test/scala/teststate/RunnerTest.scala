@@ -1288,5 +1288,20 @@ object RunnerTest extends TestSuite {
       }
     }
 
+    "actionStackOrderAndEmptyCoProducts" - {
+      val d = Dsl[Unit, Unit, Vector[String]]
+      def step(s: String): d.Actions = d.action(s)(_ => ()).updateState(_ :+ s)
+
+      val nested: d.Actions =
+        step("1") >>
+          d.chooseAction("expand1")(_ => step("2a") >> step("2b") >> d.chooseAction("empty")(_ => d.emptyAction)) >>
+          d.chooseAction("expand2")(_ => step("3a") >> step("3b")) >>
+          step("4")
+
+      val r = Plan.action(nested).withoutObserver.withInitialState(Vector.empty).withoutRef.run()
+      assertEq(r.result, Result.Pass)
+      assertEq(r.history.steps.map(_.name.value), Vector("1", "2a", "2b", "empty", "3a", "3b", "4", "All pass."))
+    }
+
   }
 }
