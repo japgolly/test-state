@@ -81,7 +81,7 @@ object TestState {
   def testSettingsCI =
     testSettings.jvmConfigure(_.settings(
       Test / fork := true,
-      Test / javaOptions += ("-DCI=" + System.getProperty("CI", ""))))
+      Test / javaOptions += ("-DCI=" + (if (inCI) "1" else ""))))
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
