@@ -363,7 +363,7 @@ object DslTest extends TestSuite {
         val a = dsl.action("act")(_ => x = 9) +> focus.assert.not.increaseBy(2)
         val r = Plan.action(a).withObserver(dsl.observer.watch(x)).withoutState.withoutRef.run()
         val text = r.format(fmt)
-        assertContains(text, "Expected 9 to change, but it didn't.")
+        assertContains(text, "Counter shouldn't increase by 2. -- 7 changed into 9.")
       }
     }
 
@@ -543,6 +543,65 @@ object DslTest extends TestSuite {
         assert(r.failed)
         assertContains(text, "Fallback")
         assertContains(text, "err")
+      }
+    }
+
+    "expectNotEqual" - {
+      val d = Dsl[Unit, Int, Unit]
+      val focus = d.focus("Counter").value(_.obs)
+      val fmt = Report.Format.Default.uncolouredAscii.alwaysShowChildren
+
+      "notEqual" - {
+        val r = Plan.action(d.emptyAction +> focus.assert.not.equal(5))
+          .withObserver(d.observer.watch(5)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't be 5. -- Got 5.")
+      }
+
+      "notChangeTo" - {
+        var x = 7
+        val a = d.action("act")(_ => x = 9) +> focus.assert.not.changeTo(_ + 2)
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't be 9. -- Got 9.")
+      }
+
+      "notDecreaseBy" - {
+        var x = 7
+        val a = d.action("act")(_ => x = 5) +> focus.assert.not.decreaseBy(2)
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't decrease by 2. -- 7 changed into 5.")
+      }
+
+      "notIncreaseByZero" - {
+        val x = 7
+        val a = d.action("act")(_ => ()) +> focus.assert.not.increaseBy(0)
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't increase by 0. -- Expected 7 to change, but it didn't.")
+      }
+
+      "changeStillUsesExpectedToChange" - {
+        val x = 7
+        val a = d.action("act")(_ => ()) +> focus.assert.change
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter should change. -- Expected 7 to change, but it didn't.")
+      }
+
+      "noChange" - {
+        var x = 7
+        val a = d.action("act")(_ => x = 8) +> focus.assert.noChange
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't change. -- 7 changed into 8.")
       }
     }
 

@@ -6,24 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 38. `DisplayFailure.expectNotEqual` delegates to `expectedToChange`, producing misleading failure messages on `not.equal`, `not.changeTo`, `not.increaseBy`, and `not.decreaseBy`
-- **Location:** `core/shared/src/main/scala/teststate/dsl/DisplayFailure.scala:5-8, 22-26, 50-51` and `core/shared/src/main/scala/teststate/dsl/Dsl.scala:279-281`
-- **Current Code:**
-```scala
-  final def expectNotEqual[A <: AA](unexpected: A, actual: A)(implicit s: Display[A], e: Equal[A]): Option[E] =
-    if (e.equal(unexpected, actual))
-      Some(expectedToChange(actual))
-    else
-      None
-...
-    def expectedToChange[A](a: A)(implicit s: Display[A]) =
-      s"Expected ${s(a)} to change, but it didn't."
-```
-- **Issue:** Static point assertions like `focus.assert.not.equal(5)` report `"Expected 5 to change, but it didn't."` when no action or change occurred, and `focus.assert.not.increaseBy(2)` when `7 -> 9` reports `"Expected 9 to change, but it didn't."` even though the value *did* change.
-- **Proposed Change:** Add a default method `def expectedNotEqual[A <: AA](unexpected: A, actual: A)(implicit s: Display[A]): E = expectedToChange(actual)` on `DisplayFailure`, override it in `DisplayFailure.ToString` (e.g., `s"Got ${s(actual)}, which wasn't expected."`), call `expectedNotEqual` in `expectNotEqual`, keep `FocusValue.AssertOps.change` explicitly using `expectedToChange` when `positive == true`, and update `DslTest.scala:279`.
-
----
-
 ### 39. `SeleniumExt` `WebElementExt.classes()` (and `DomZipperSeleniumF.classes`) splits only on ASCII space (`" +"`), breaking multiline/tab-separated `class` attributes
 - **Location:** `util-selenium/src/main/scala/teststate/selenium/util/SeleniumExt.scala:74-80` (delegated to by `dom-zipper-selenium/src/main/scala/teststate/domzipper/selenium/DomZipperSeleniumF.scala:138-139`)
 - **Current Code:**

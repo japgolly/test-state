@@ -331,8 +331,14 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
           (a1, a2) => f.expectMaybeEqual(positive, ex = expect(a1), actual = a2))
 
       def change(implicit e: Equal[A], f: DisplayFailure[A, E]): Arounds =
-        not.changeTo(identity)
-          .rename(NameUtils.subjectShouldVerb(focusName, positive, "change"))
+        mkAround(
+          NameUtils.subjectShouldVerb(focusName, positive, "change"),
+          (a1, a2) =>
+            if (positive)
+              f.expectToChange(from = a1, actual = a2)
+            else
+              f.expectNoChange(from = a1, actual = a2)
+        )
 
       def noChange(implicit e: Equal[A], f: DisplayFailure[A, E]): Arounds =
         not.change
@@ -344,7 +350,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
             if (positive)
               f.expectChange(from = a1, expected = expect(a1), actual = a2)(s, e)
             else
-              f.expectNotEqual(unexpected = expect(a1), actual = a2)(s, e)
+              f.expectNotChange(from = a1, unexpected = expect(a1), actual = a2)(s, e)
         )
 
       def increaseBy(a: A)(implicit n: Numeric[A], q: Equal[A], f: DisplayFailure[A, E], s: Display[A]): Arounds =
