@@ -76,11 +76,6 @@ object Runner {
     }
   }
 
-  val notRightRight: (Any Or (Any Or Any)) => Boolean = {
-    case x: Right[_] => x.isLeft
-    case _ => true
-  }
-
   val obsAndTestFailed: (Any Or (Any, PostCheckResults[Any])) => Boolean = {
     case Right((_, hh)) => hh.retry
     case _ => true

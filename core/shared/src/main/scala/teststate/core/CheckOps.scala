@@ -43,11 +43,6 @@ object CheckOps {
       NameFn(_n).comap(_.emapO(f).toOption)
   }
 
-  @inline implicit class EitherOsExt[E, O, S](private val e: E Or OS[O, S]) extends AnyVal {
-    def pmapO[X](f: O => E Or X): E Or OS[X, S] =
-      e flatMap(_ emapO f)
-  }
-
   @inline implicit class OsToTriFnExt[O, S, E, A](private val fn: OS[O, S] => Tri[E, A]) extends AnyVal {
     def pmapO[X](f: X => E Or O): OS[X, S] => Tri[E, A] =
       _.emapO(f).toTriFlatMap(fn)

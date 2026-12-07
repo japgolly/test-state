@@ -23,20 +23,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Low-Severity Defects, Cleanup & Test Suite Issues
 
-### 58. Dead code, duplicated code, and build cleanup
-- **Locations:**
-  1. `core/shared/src/main/scala/teststate/run/Runner.scala:37-40`: `Runner.notRightRight` is unused AND broken (`case x: Right[_] => x.isLeft` is always `false`). Remove or fix (`case Right(x) => x.isLeft`) and `@deprecated`.
-  2. `core/shared/src/main/scala/teststate/dsl/CollectionAssertions.scala:259-262`: `ContainsOnly.missing` is unreachable dead code on a `sealed` class with a backwards `B <:< A` bound.
-  3. `core/shared/src/main/scala/teststate/core/CheckOps.scala:46-49`: `EitherOsExt` is unused (and its `pmapO` is covariant, opposite to every other `pmapO`).
-  4. `core/shared/src/main/scala/teststate/run/Runner.scala:73, 77-78, 413-422`: `Progress.failure`, `Progress.++(Steps)`, `Progress.++(History)` (which drops `s.result` on empty steps), and `runHalfChecks`'s `prepend` parameter are unused.
-  5. `ext-selenium/src/main/scala/teststate/selenium/TabSupport.scala:70-92`: `TabSupport.Chrome` and `TabSupport.Firefox` duplicate identical `window.open()` / `window.close()` implementations. Extract `trait TypicalJs[D <: WebDriver with JavascriptExecutor] extends Typical[D]` and extend it from both objects.
-  6. `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZipper.scala:392, 409-410`: `DomCollection.Container.get` is completely unused, and `Container01.get` ignores `idx`. Deprecate/remove (or validate `idx == 0` in `Container01.get`).
-  7. `dom-zipper/shared/src/main/scala/teststate/domzipper/ErrorHandler.scala:56-59`: `ErrorHandler.Throw.attempt` has a redundant `try pass(a) catch { case NonFatal(t) => throw t }` — simplify to `a`.
-  8. `ext-scalajs-react/src/main/scala/teststate/ExtScalaJsReact.scala:21-52`: 32 lines of commented-out dead `executionModalCallback` stub.
-  9. `project/Build.scala:60-68, 148, 180, 220, 265, 271, 276`, `project/Lib.scala:3-6, 8, 36-47`, `project/Dependencies.scala:2, 45`, `example-selenium/.../MyTestState.scala:17-18`: duplicate `jsEnv` settings (already set by `testSettings.js`), duplicate `JSDependenciesPlugin` on `exampleReactJS`, unused `Dep.scalaJsReactMonocle`, unnecessary `byScalaVersion`/`addMacroParadisePlugin` (`GenLens` is a `def` macro, not `@Lenses`), unused `Lib.addCommandAliases` (also throws on empty varargs) & `CrossProjectExt`/`CrossProjectExtB`, unused imports in `Lib.scala`/`Dependencies.scala`, and unused `lazy val CI` in `MyTestState.scala`.
-
----
-
 ### 59. Test suite defects and notable coverage gaps
 - **Defects in existing tests:**
   1. Duplicate uTest test names:

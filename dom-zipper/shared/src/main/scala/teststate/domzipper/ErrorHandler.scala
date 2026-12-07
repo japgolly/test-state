@@ -54,9 +54,7 @@ object ErrorHandler {
     override def flatMap[A, B](r: A)(f: A => B) = f(r)
 
     override def attempt[A](a: => A): A =
-      try pass(a) catch {
-        case NonFatal(t) => throw t
-      }
+      a
   }
 
   type ErrMsgOr[A] = Either[String, A]

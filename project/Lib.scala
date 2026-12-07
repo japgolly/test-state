@@ -1,8 +1,5 @@
 import sbt._
 import Keys._
-import org.portablescala.sbtplatformdeps.PlatformDepsPlugin.autoImport._
-import org.scalajs.sbtplugin.ScalaJSPlugin
-import org.scalajs.sbtplugin.ScalaJSPlugin.autoImport._
 import sbtcrossproject.CrossPlugin.autoImport._
 import sbtcrossproject.CrossProject
 import scalajscrossproject.ScalaJSCrossPlugin.autoImport._
@@ -32,19 +29,6 @@ object Lib {
 
   implicit def _configureBothToCPE(p: ConfigureBoth): CPE =
     _.jvmConfigure(p.jvm).jsConfigure(p.js)
-
-  def addCommandAliases(m: (String, String)*): PE = {
-    val s = m.map(p => addCommandAlias(p._1, p._2)).reduce(_ ++ _)
-    _.settings(s: _*)
-  }
-
-  implicit class CrossProjectExt(val cp: CrossProject) extends AnyVal {
-    def bothConfigure(fs: PE*): CrossProject =
-      fs.foldLeft(cp)((q, f) =>
-        q.jvmConfigure(f).jsConfigure(f))
-  }
-  implicit def CrossProjectExtB(b: CrossProject.Builder) =
-    new CrossProjectExt(b)
 
   def publicationSettings(ghProject: String) =
     ConfigureBoth(

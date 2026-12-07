@@ -262,10 +262,6 @@ object CollectionAssertions {
   sealed abstract class ContainsOnly {
     def name(subject: => String, whitelistNames: => String): Name
     def apply[A: UnivEq, B](source: IterableOnce[A], whitelist: Set[B])(implicit ev: A <:< B, sa: Display[A]): Option[ContainsOnly.Failure[A]]
-    protected final def missing[A: UnivEq, B](source: IterableOnce[A], whitelist: Set[B])(implicit ev: B <:< A) = {
-      val as = UnivEq.toSet(source)
-      whitelist.iterator.filterNot(as contains _)
-    }
   }
 
   object ContainsOnly {
