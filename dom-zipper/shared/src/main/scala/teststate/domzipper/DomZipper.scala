@@ -287,7 +287,6 @@ object DomZipper {
       case (None, None) => "?"
     }
 
-  // TODO Stop using sel, use something free
   final case class Layer[A](name: String, sel: String, dom: A) {
     def display: String =
       displayNameAndSel(name, sel)
