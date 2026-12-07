@@ -6,25 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 33. `Dsl.chooseAttempt` (and `dsl.fail`) passes `name(None)` instead of contextualizing `name` with `Some(a)`
-- **Location:** `core/shared/src/main/scala/teststate/dsl/Dsl.scala:117-118, 148-149`
-- **Current Code:**
-```scala
-  private def chooseAttempt[A, B](name: NameFn[A], f: A => E Or SackE[A, B, E]): SackE[A, B, E] =
-    Sack.CoProduct(name, f(_).recover(e => sackE(NamedError(name(None), Failure NoCause e))))
-...
-  def fail(n: ActionName)(err: => E): Actions =
-    chooseActionAttempt(n)(_ => Left(err))
-```
-- **Issue:** Unlike `Runner.scala:57, 112, 117` (which contextualize `CoProduct` names with `Some(i)` / `ros.some`), `chooseAttempt` ignores `a` and passes `name(None)`. Whenever `chooseActionAttempt`, `chooseInvariantAttempt`, `choosePointAttempt`, `chooseAroundAttempt`, or `dsl.fail` returns `Left(e)`, contextual `NameFn`s always display their fallback `None` name (e.g. `Fail <?>` instead of `Fail obs=42 state=99`).
-- **Proposed Change:**
-```scala
-  private def chooseAttempt[A, B](name: NameFn[A], f: A => E Or SackE[A, B, E]): SackE[A, B, E] =
-    Sack.CoProduct(name, a => f(a).recover(e => sackE(NamedError(ErrorHandler.byToString.name(name, Some(a)), Failure NoCause e))))
-```
-
----
-
 ### 34. `OptionAssertions.Contains.Present[A]` extends `Failure[Nothing]` instead of `Failure[A]`
 - **Location:** `core/shared/src/main/scala/teststate/dsl/OptionAssertions.scala:43-53`
 - **Current Code:**

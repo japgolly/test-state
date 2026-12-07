@@ -484,5 +484,67 @@ object DslTest extends TestSuite {
       }
     }
 
+    "chooseAttemptContextualName" - {
+      val d = Dsl[Unit, Int, Int]
+      val fmt = Report.Format.Default.uncolouredAscii.alwaysShowChildren
+      val actionName: d.ActionName = NameFn(_.fold("Fail <?>")(i => s"Fail obs=${i.obs} state=${i.state}"))
+      val osName: d.AssertionName = NameFn(_.fold("Check <?>")(i => s"Check obs=${i.obs} state=${i.state}"))
+
+      def run(plan: d.Plan): Report[String] =
+        plan.withObserver(d.observer.watch(42)).withInitialState(99).withoutRef.run()
+
+      "fail" - {
+        val r = run(Plan.action(d.fail(actionName)("err")))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Fail obs=42 state=99")
+        assertNotContains(text, "Fail <?>")
+      }
+
+      "chooseActionAttempt" - {
+        val r = run(Plan.action(d.chooseActionAttempt(actionName)(_ => Left("err"))))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Fail obs=42 state=99")
+        assertNotContains(text, "Fail <?>")
+      }
+
+      "chooseInvariantAttempt" - {
+        val inv = d.chooseInvariantAttempt(osName)(_ => Left("err"))
+        val r = run(Plan(d.action("act")(_ => ()), inv))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Check obs=42 state=99")
+        assertNotContains(text, "Check <?>")
+      }
+
+      "choosePointAttempt" - {
+        val act = d.action("act")(_ => ()) +> d.choosePointAttempt(osName)(_ => Left("err"))
+        val r = run(Plan.action(act))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Check obs=42 state=99")
+        assertNotContains(text, "Check <?>")
+      }
+
+      "chooseAroundAttempt" - {
+        val act = d.action("act")(_ => ()) +> d.chooseAroundAttempt(osName)(_ => Left("err"))
+        val r = run(Plan.action(act))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Check obs=42 state=99")
+        assertNotContains(text, "Check <?>")
+      }
+
+      "fallbackWhenContextualNameThrows" - {
+        val throwingName: d.ActionName = NameFn(_.fold("Fallback")(_ => sys.error("boom")))
+        val r = run(Plan.action(d.chooseActionAttempt(throwingName)(_ => Left("err"))))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Fallback")
+        assertContains(text, "err")
+      }
+    }
+
   }
 }

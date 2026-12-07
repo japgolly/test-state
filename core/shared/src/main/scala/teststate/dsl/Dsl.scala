@@ -166,7 +166,10 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
     Sack.CoProduct(name, f)
 
   private def chooseAttempt[A, B](name: NameFn[A], f: A => E Or SackE[A, B, E]): SackE[A, B, E] =
-    Sack.CoProduct(name, f(_).recover(e => sackE(NamedError(name(None), Failure NoCause e))))
+    Sack.CoProduct(name, a => f(a).recover { e =>
+      val n = try Name.now(name(Some(a)).value) catch { case _: Throwable => Name(name(None).value) }
+      sackE(NamedError(n, Failure NoCause e))
+    })
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
