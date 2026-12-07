@@ -687,6 +687,33 @@ object RetryTest extends TestSuite {
       }
     }
 
+    "retryFnI" - {
+      "neverFastPath" - {
+        assert(Retry.Policy.never.isNever)
+        assert(Retry.Policy.never.nextTry eq Retry.Policy.never.nextTry)
+        assert(!Retry.Policy.fixedIntervalAndAttempts(0L, 1).isNever)
+        var failedCalls = 0
+        var retryCalls = 0
+        val res = Retry.Policy.never.retryFnI[Id, Int](Retry.Scope.Action, 1)(
+          _ => { failedCalls += 1; true },
+          n => { retryCalls += 1; n + 1 }
+        )
+        assertEq(res, 1)
+        assertEq(failedCalls, 0)
+        assertEq(retryCalls, 0)
+      }
+
+      "evaluatesFailedOncePerAttempt" - {
+        var failedCalls = 0
+        val policy = Retry.Policy.fixedIntervalAndAttempts(0L, 3)
+        val res = policy.retryFnI[Id, Int](Retry.Scope.Action, 1)(
+          n => { failedCalls += 1; n < 3 },
+          n => n + 1
+        )
+        assertEq(res, 3)
+        assertEq(failedCalls, 3)
+      }
+    }
 
   }
 }

@@ -21,18 +21,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-## Performance & Allocation Optimisations
-
-### 54. `Retry.Policy.retryFnI` evaluates `failed(initialA)` twice, takes an extra `tailrec` step on success, and `Policy.never` allocates & calls `EM.now` per failure
-- **Location:** `core/shared/src/main/scala/teststate/run/Retry.scala:34-65`
-- **Issue:**
-  1. `failed(initialA)` is evaluated on line 36 and immediately again on line 41.
-  2. When a retry succeeds (`!failed(a2)`), line 47 still wraps `Left((a2, Some(retryCtx2)))` and performs an extra `EM.tailrec` iteration just to check `failed(a2)` and return `EM.pure(Right(a2))`.
-  3. `def never: Policy` allocates a new closure on every `Plan.test` / `SubTest`, and even with `Policy.never` every failing check enters `EM.tailrec`, calls `EM.now` (`Instant.now()`), and allocates `Retry.Ctx`.
-- **Proposed Change:** Make `val never: Policy = apply((_, _) => None)`, add `def isNever: Boolean = nextTry eq Policy.never.nextTry`, fast-path `if (isNever || !failed(initialA)) EM.pure(initialA)`, and check `failed(a2)` directly inside `EM.map(retryF(a))(a2 => if (failed(a2)) Left((a2, Some(retryCtx2))): Out else Right(a2))`.
-
----
-
 ## Low-Severity Defects, Cleanup & Test Suite Issues
 
 ### 57. Minor correctness & API polish items across `core` and `ext-selenium`
