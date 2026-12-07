@@ -41,16 +41,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-### 53. `CollectionAssertions` and `FocusColl.size` unnecessary allocations & traversals
-- **Locations:**
-  1. `core/shared/src/main/scala/teststate/dsl/CollectionAssertions.scala:411-420`: `EqualIncludingOrder.Pos` copies both `source` and `expect` into fresh `Vector`s via `.iterator.toVector` even when they pass and even when already `Vector`s or reusable `Iterable`s.
-     - **Fix:** For reusable `scala.collection.Iterable[_]` inputs, check `knownSize` and `source.iterator.corresponds(expect.iterator)(eq.equal)` first, only converting to `Vector` (reusing existing `Vector`s directly) on mismatch.
-  2. `core/shared/src/main/scala/teststate/dsl/CollectionAssertions.scala:154-157, 214-235`: `ContainsAll.missing`, `ContainsSome.apply`, and `ContainsNone.apply` iterate all of `source` (and `ContainsAll.missing` copies `source` into a `Set`) even when `query`/`blacklist` is empty.
-     - **Fix:** Short-circuit when `query.isEmpty` / `blacklist.isEmpty`.
-  3. `core/shared/src/main/scala/teststate/dsl/Dsl.scala:425`: `FocusColl.size` uses `_.iterator.size` (always O(n)) instead of checking `c.knownSize` first (`if (ks >= 0) ks else c.iterator.size`).
-
----
-
 ### 54. `Retry.Policy.retryFnI` evaluates `failed(initialA)` twice, takes an extra `tailrec` step on success, and `Policy.never` allocates & calls `EM.now` per failure
 - **Location:** `core/shared/src/main/scala/teststate/run/Retry.scala:34-65`
 - **Issue:**
