@@ -19,10 +19,10 @@ object SeleniumTodoTest extends TestSuite {
       plan
         .addInvariants(invariants)
         .withInitialState(State(0, 0))
-        .withObserver(observer.logAfter) // add logging
+        .withObserver(observer)
         .withRef(driver)
         .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(20 millis, 10 seconds))
-        .withCallbacks(dsl.callbacks.aroundActions.logAfter) // add logging
+        .withLogging
         .run()
     } finally {
       driver.quit()

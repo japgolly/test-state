@@ -23,10 +23,10 @@ object PlaywrightTodoTest extends TestSuite {
       plan
         .addInvariants(invariants)
         .withInitialState(State(0, 0))
-        .withObserver(observer.logAfter) // add logging
+        .withObserver(observer)
         .withRef(page)
         .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
-        .withCallbacks(dsl.callbacks.aroundActions.logAfter) // add logging
+        .withLogging
         .run()
     } finally {
       playwright.close()

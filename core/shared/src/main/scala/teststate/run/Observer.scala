@@ -37,8 +37,7 @@ final case class Observer[F[_], R, O, E](observe: R => F[E Or O])(implicit F: Ex
     *
     * @since 3.3.0
     */
-  def logAfter(
-      colour: Boolean = true,
+  def logAfter(colour : Boolean        = true,
                logObs : Boolean        = false,
                println: String => Unit = System.out.println(_)): Observer[F, R, O, E] = {
     var reset  = "\u001b[0m"
