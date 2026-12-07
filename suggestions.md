@@ -6,22 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 31. `History.resultStep` uses reference equality (`eq`), breaking `rootFailurePath` and `Report.failureReason` for structurally equal `Fail` instances
-- **Location:** `core/shared/src/main/scala/teststate/run/History.scala:37-38`
-- **Current Code:**
-```scala
-  def resultStep: Option[Step[E]] =
-    steps.find(_.result eq result)
-```
-- **Issue:** `Result.Fail` is a `final case class`, not a singleton. If a `History` is constructed with a structurally equal but distinct `Fail` instance (`History(Vector(Step(n, Fail(e))), Fail(e))`), `_.result eq result` is `false`, causing `resultStep` to return `None`, `rootFailurePath` to return `Vector.empty`, and `Report.failureReason` to drop the failing step's name.
-- **Proposed Change:**
-```scala
-  def resultStep: Option[Step[E]] =
-    steps.find(s => (s.result eq result) || (s.result == result))
-```
-
----
-
 ### 32. `History.Builder.++=` double-counts `stats.checks` and silently drops `h.result` when `h.steps` is empty
 - **Location:** `core/shared/src/main/scala/teststate/run/History.scala:111-120`
 - **Current Code:**
