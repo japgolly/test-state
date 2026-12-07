@@ -115,8 +115,10 @@ object History {
         stats.checks += 1
     }
 
-    def ++=(h: History[FE]): Unit =
-      h.steps foreach (this += _)
+    def ++=(h: History[FE]): Unit = {
+      b ++= h.steps
+      r += h.result
+    }
 
     def add1[A, B](a: A)(nameFn: A => NameFn[B])(nameInput: Some[B], test: A => Tri[FE, Any])(implicit attempt: ErrorHandler[E]): Unit = {
       val n = attempt.name(nameFn(a), nameInput)

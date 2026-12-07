@@ -6,31 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 32. `History.Builder.++=` double-counts `stats.checks` and silently drops `h.result` when `h.steps` is empty
-- **Location:** `core/shared/src/main/scala/teststate/run/History.scala:111-120`
-- **Current Code:**
-```scala
-    def +=(s: Step[FE]): Unit = {
-      b += s
-      r += s.result
-      if (s.result != Skip)
-        stats.checks += 1
-    }
-
-    def ++=(h: History[FE]): Unit =
-      h.steps foreach (this += _)
-```
-- **Issue:** `History.Builder` is public (`History.newBuilder`). Appending an already-built `History` via `b ++= h` increments `stats.checks` for every top-level step in `h.steps` (double-counting checks already recorded, or counting parent group steps as checks) and drops `h.result` when `h.steps` is empty (e.g., `History(Vector.empty, Fail(e))`).
-- **Proposed Change:**
-```scala
-    def ++=(h: History[FE]): Unit = {
-      b ++= h.steps
-      r += h.result
-    }
-```
-
----
-
 ### 33. `Dsl.chooseAttempt` (and `dsl.fail`) passes `name(None)` instead of contextualizing `name` with `Some(a)`
 - **Location:** `core/shared/src/main/scala/teststate/dsl/Dsl.scala:117-118, 148-149`
 - **Current Code:**
