@@ -35,17 +35,20 @@ object SeleniumExample extends TestSuite {
   val responseText = dsl.focus("Response text").option(_.obs.responseText)
 
   def runTest() = {
+    val test = clickGet +> responseText.assert.exists("Response", _ contains "Response")
+
     val driver = openBrowser()
-    val plan = Plan.action(clickGet +> responseText.assert.exists("Response", _ contains "Response"))
-    val report = plan
-      .withObserver(observer)
-      .withoutState
-      .withRef(driver)
-      .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
-      // .withCallbacks(dsl.callbacks.aroundActions.logAfter)
-      .run()
-    driver.quit()
-    report.assert()
+    try {
+      Plan.action(test)
+        .withObserver(observer)
+        .withoutState
+        .withRef(driver)
+        .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
+        // .withLogging
+        .run()
+        .assert()
+    } finally
+      driver.quit()
   }
 
   override def tests = Tests {

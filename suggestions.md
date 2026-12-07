@@ -54,17 +54,6 @@ trait ExtCats extends ExtCatsLowPri {
 
 ---
 
-### 45. Resource leaks in `example-selenium` (`WebDriver`, `MultiBrowser`, and `ExecutorService`)
-- **Locations:**
-  - `example-selenium/src/test/scala/teststate/example/selenium/SeleniumExample.scala:12-16, 37-48`
-  - `example-selenium/src/test/scala/teststate/example/selenium/SeleniumExample2.scala:73-84`
-- **Issue:**
-  - `SeleniumExample`: `driver.quit()` is not in a `finally` block (and `openBrowser()` leaks `driver` if `driver.get(...)` throws), leaking browser processes on failure.
-  - `SeleniumExample2`: `ec` (`Executors.newFixedThreadPool(4)`) is never shut down (leaking 4 non-daemon threads), and `mb.close()` is not in a `finally` block (leaking browsers if `Await.result` throws/times out).
-- **Proposed Change:** Wrap `driver` in `try ... finally driver.quit()` in `SeleniumExample`, and wrap `ec` and `mb` in `try ... finally` blocks calling `mb.close()` and `ec.shutdown()` in `SeleniumExample2`.
-
----
-
 ### 46. Broken shell scripts in `bin/`
 - **Locations:**
   - `bin/todo:2`, `bin/todo-count:2, 6`, `bin/todo-list:2, 6-11`
