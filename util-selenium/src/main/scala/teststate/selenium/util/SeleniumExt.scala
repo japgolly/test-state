@@ -1,5 +1,6 @@
 package teststate.selenium.util
 
+import java.util.regex.Pattern
 import org.openqa.selenium._
 import org.openqa.selenium.interactions.Actions
 import scala.jdk.CollectionConverters._
@@ -69,6 +70,7 @@ object Internals {
   }
 
   private val childrenXpath = By.xpath("./*")
+  private val whitespaceRegex = Pattern.compile("\\s+")
 
   class WebElementExt(private val self: WebElement) extends AnyVal {
     def classes(): Set[String] = {
@@ -76,7 +78,7 @@ object Internals {
       if (clsStr.isEmpty)
         Set.empty
       else
-        clsStr.split(" +").toSet
+        whitespaceRegex.split(clsStr).toSet
     }
 
     def children(): Vector[WebElement] =

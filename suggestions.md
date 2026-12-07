@@ -6,23 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 39. `SeleniumExt` `WebElementExt.classes()` (and `DomZipperSeleniumF.classes`) splits only on ASCII space (`" +"`), breaking multiline/tab-separated `class` attributes
-- **Location:** `util-selenium/src/main/scala/teststate/selenium/util/SeleniumExt.scala:74-80` (delegated to by `dom-zipper-selenium/src/main/scala/teststate/domzipper/selenium/DomZipperSeleniumF.scala:138-139`)
-- **Current Code:**
-```scala
-    def classes(): Set[String] = {
-      val clsStr = Option(self.getAttribute("class")).fold("")(_.trim)
-      if (clsStr.isEmpty)
-        Set.empty
-      else
-        clsStr.split(" +").toSet
-    }
-```
-- **Issue:** HTML `class` attributes are separated by any ASCII whitespace (` `, `\t`, `\n`, `\r`, `\f`). `<div class="foo\n  bar">` returns `Set("foo\n", "bar")` in Selenium (diverging from `DomZipperJs` and `DomZipperJsoup`, which return `Set("foo", "bar")`). `String.split(" +")` also recompiles the regex on every call.
-- **Proposed Change:** Precompile `private val whitespaceRegex = java.util.regex.Pattern.compile("\\s+")` in `Internals` and use `whitespaceRegex.split(clsStr).toSet`.
-
----
-
 ### 40. `JsoupElement.parent` returns `Document` (`#root`) for `<html>`, desyncing `FastDomZipperSelenium.html(driver).parent` from `DomZipperSelenium`
 - **Location:** `dom-zipper-jsoup/src/main/scala/teststate/domzipper/jsoup/JsoupElement.scala:21-22`
 - **Current Code:**
