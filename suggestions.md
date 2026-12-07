@@ -51,40 +51,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-### 55. `HtmlScrub.joinLines` regex has quadratic backtracking on multi-line whitespace after `>` and `removeComments` misses `\u0000`
-- **Location:** `dom-zipper/shared/src/main/scala/teststate/domzipper/HtmlScrub.scala:26-32`
-- **Current Code:**
-```scala
-  val removeComments: HtmlScrub =
-    replaceAll("<!--[^\u0000]*?-->", "")
-
-  val joinLines: HtmlScrub =
-    replaceAll(">[\n\r\t ]*\n[\n\r\t ]*<", "><") >> replaceAll("[\n\r\t ]*\n[\n\r\t ]*", " ")
-```
-- **Issue:** Allowing `\n` in both `[\n\r\t ]*` groups causes O(k × N) / O(N²) backtracking whenever `>` is followed by multiple blank/indented lines and non-`<` text. Also, `[^\u0000]*?` fails to strip comments containing a NUL char, whereas `[\s\S]*?` matches all characters on both JVM and JS.
-- **Proposed Change:**
-```scala
-  val removeComments: HtmlScrub =
-    replaceAll("<!--[\\s\\S]*?-->", "")
-
-  val joinLines: HtmlScrub =
-    replaceAll(">[\r\t ]*\n[\n\r\t ]*<", "><") >> replaceAll("[\r\t ]*\n[\n\r\t ]*", " ")
-```
-
----
-
-### 56. Minor per-call allocation optimisations across `dom-zipper`, `ext-selenium`, `util`, and `util-selenium`
-- **Locations:**
-  1. `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZippersFastAndSlow.scala:225-226`: `FastAndSlow.rootRomFn` is an instance `val`, allocating a new closure on every navigation step despite not capturing `this`. Share a single private companion `val` (keeping `def rootRomFn` for compatibility).
-  2. `ext-selenium/src/main/scala/teststate/selenium/Internal.scala:11-25`: `Fn0UnitExt.>>` and `AnyToUnitExt.>>` always wrap even when `self eq doNothing0` / `self eq doNothing1` (or `next eq doNothing1`). Short-circuiting avoids extra closures on every `Tab` (`MultiBrowser` always registers `afterClosed` on a `doNothing0` tab).
-  3. `ext-selenium/src/main/scala/teststate/selenium/GrowthStrategy.scala:30-31, 42`: Make `singleBrowser` a `val` instead of a `def` allocating per call, and replace `x.zipWithIndex.minBy(_._1)._2` with a zero-allocation `while` loop tracking `(minIdx, minVal)`.
-  4. `util/shared/src/main/scala/teststate/util/CssUtil.scala:7-47`: Cache the constant default `(true, true, true)` CSS string (~1,350 chars) and pre-size `new StringBuilder(1400)` for custom combinations.
-  5. `util-selenium/src/main/scala/teststate/selenium/util/SeleniumExt.scala:48-58`: Hoist the constant `addStyleTag` JS string (`"""...""".stripMargin.trim`) to a `private val` in `Internals`.
-  6. `util/shared/src/main/scala/teststate/util/Distributive.scala:24-46`: Cache singleton instances for `fn1`, `fn2`, and `fn3` (returning via `.asInstanceOf[...]`, matching `Equal.by_==`) instead of allocating per implicit resolution.
-  7. `util/shared/src/main/scala/teststate/util/StdlibUtil.scala:99` and `ext-selenium/src/main/scala/teststate/selenium/MultiBrowser.scala:116`: Replace `.indices.contains(i)` (allocates a `Range`) with `i >= 0 && i < length`.
-
----
-
 ## Low-Severity Defects, Cleanup & Test Suite Issues
 
 ### 57. Minor correctness & API polish items across `core` and `ext-selenium`
