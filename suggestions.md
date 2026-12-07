@@ -6,23 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 34. `OptionAssertions.Contains.Present[A]` extends `Failure[Nothing]` instead of `Failure[A]`
-- **Location:** `core/shared/src/main/scala/teststate/dsl/OptionAssertions.scala:43-53`
-- **Current Code:**
-```scala
-    sealed trait Failure[+A] extends HasErrorString with Product with Serializable
-    final case class Missing[A](source: Option[A], query: A)(implicit d: Display[A]) extends Failure[A] {
-      ...
-    }
-    final case class Present[A](query: A)(implicit d: Display[A]) extends Failure[Nothing] {
-      override def errorString = s"Shouldn't contain ${d(query)}."
-    }
-```
-- **Issue:** Pattern matching on `f: OptionAssertions.Contains.Failure[Int]` fails to constrain `A` in the `Present(q)` branch, widening `q` to `Any` (copy-pasted from `CollectionAssertions.Contains.Present`, which is a `case object`).
-- **Proposed Change:** Change `extends Failure[Nothing]` to `extends Failure[A]` (and optionally make both `Missing[+A]` and `Present[+A]` covariant, matching `Forall.Contained[+A]`).
-
----
-
 ### 36. `ErrorHandler.toStringWithStackTrace` trims indentation only from the first stack frame and leaves trailing `\r` on CRLF platforms
 - **Location:** `core/shared/src/main/scala/teststate/typeclass/ErrorHandler.scala:47-62`
 - **Current Code:**

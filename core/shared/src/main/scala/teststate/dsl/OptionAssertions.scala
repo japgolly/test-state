@@ -41,14 +41,14 @@ object OptionAssertions {
     }
 
     sealed trait Failure[+A] extends HasErrorString with Product with Serializable
-    final case class Missing[A](source: Option[A], query: A)(implicit d: Display[A]) extends Failure[A] {
+    final case class Missing[+A](source: Option[A], query: A)(implicit d: Display[A]) extends Failure[A] {
       override def errorString =
         source match {
           case None => s"Option was empty, expected to contain ${d(query)}."
           case Some(a) => s"Contained ${d(a)}, expected ${d(query)}."
         }
     }
-    final case class Present[A](query: A)(implicit d: Display[A]) extends Failure[Nothing] {
+    final case class Present[+A](query: A)(implicit d: Display[A]) extends Failure[A] {
       override def errorString = s"Shouldn't contain ${d(query)}."
     }
   }
