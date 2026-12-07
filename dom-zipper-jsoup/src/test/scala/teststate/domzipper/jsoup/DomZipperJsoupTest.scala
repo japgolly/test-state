@@ -761,6 +761,12 @@ object DomZipperJsoupTest extends TestSuite {
       assertEq(body.parent.map(_.tagName), Some("html"))
     }
 
+    "matchesInvalidSelector" - {
+      assertEq($("form").failToOption.matches("form"), Some(true))
+      assertEq($("form").failToOption.matches("[invalid"), None)
+      assert($("form").failToEither.matches("[invalid").isLeft)
+    }
+
   }
 
 }

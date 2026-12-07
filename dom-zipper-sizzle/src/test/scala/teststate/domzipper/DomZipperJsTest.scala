@@ -248,5 +248,11 @@ object DomZipperJsTest extends TestSuite {
       }
     }
 
+    "matchesInvalidSelector" - {
+      assertEq($("form").failToOption.matches("form"), Some(true))
+      assertEq($("form").failToOption.matches("[invalid"), None)
+      assert($("form").failToEither.matches("[invalid").isLeft)
+    }
+
   }
 }

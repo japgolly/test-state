@@ -110,7 +110,7 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   }
 
   override def matches(css: String): F[Boolean] =
-    F pass dom.matches(css)
+    F.attempt(dom.matches(css))
 
   override def getAttribute(name: String): Option[String] =
     Option(dom.attributes.getNamedItem(name)).map(_.value)

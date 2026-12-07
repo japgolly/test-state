@@ -6,23 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 41. `DomZipperJsF.matches` and `DomZipperJsoupF.matches` bypass `ErrorHandler[F]` on invalid CSS selectors
-- **Location:** `dom-zipper/js/src/main/scala/teststate/domzipper/DomZipperJsF.scala:111-112` and `dom-zipper-jsoup/src/main/scala/teststate/domzipper/jsoup/DomZipperJsoupF.scala:93-94`
-- **Current Code:**
-```scala
-// DomZipperJsF.scala:111-112
-  override def matches(css: String): F[Boolean] =
-    F pass dom.matches(css)
-
-// DomZipperJsoupF.scala:93-94
-  override def matches(sel: String): F[Boolean] =
-    F pass dom.matches(sel)
-```
-- **Issue:** Unlike `DomZipperSeleniumF.matches` (which wraps execution in `F.attempt(...)`), both `DomZipperJsF.matches` and `DomZipperJsoupF.matches` use `F pass`, throwing `SyntaxError` / `SelectorParseException` directly and bypassing `failToOption`/`failToEither`. (Note also that under `dom-zipper-sizzle`, `DomZipperJsF.matches` uses native `dom.matches` rather than `Sizzle.matchesSelector`, so Sizzle-only selectors like `:contains('foo')` work in queries but fail in `.matches`.)
-- **Proposed Change:** Wrap both in `F.attempt(...)` (`F.attempt(dom.matches(css))` and `F.attempt(dom.matches(sel))`), which is zero-overhead and behavior-preserving for `ErrorHandler.Throw` while properly handling errors for `ReturnOption`/`ReturnEither`.
-
----
-
 ### 42. `DomZipperJsoupF.Constructors.parseBody` drops leading `<style>`/`<script>`/`<meta>`/`<link>` tags when passed body inner HTML
 - **Location:** `dom-zipper-jsoup/src/main/scala/teststate/domzipper/jsoup/DomZipperJsoupF.scala:41-45`
 - **Current Code:**

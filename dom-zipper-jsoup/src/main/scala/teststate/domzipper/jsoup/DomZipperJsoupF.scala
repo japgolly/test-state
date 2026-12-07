@@ -92,7 +92,7 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
     F.option(dom.parent, enrichErr("Dom doesn't have a parent."))
 
   override def matches(sel: String): F[Boolean] =
-    F pass dom.matches(sel)
+    F.attempt(dom.matches(sel))
 
   override def getAttribute(name: String): Option[String] =
     dom.attr(name)
