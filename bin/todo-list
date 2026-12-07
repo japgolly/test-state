@@ -1,12 +1,19 @@
 #!/bin/bash
-cd "$(dirname "$(readlink -e "$0")")"/.. || exit 1
+cd "$(dirname "$0")"/.. || exit 1
 
-[ -z "$colour" ] && colour=always
+colour="${colour:-always}"
 
-find . -type f -name '*.scala' \
+set -euo pipefail
+
+find . \( -type d \( -name target -o -name project \) -prune \) -o \( -type f -name '*.scala' -print \) \
   | sed -e 's|^\./||' \
-  | egrep -v '(target|project)/' \
   | sort \
-  | xargs fgrep --color=$colour -n TODO \
-  | awk '{match($1,/([a-z_-]+)\/src/,a); if (NR > 1 && a[1] != p[1]) print ""; print} {match($1,/([a-z_-]+)\/src/,p)}'
-
+  | xargs grep -F --color="$colour" -n TODO \
+  | awk '{
+      k = $1
+      gsub(/\033\[[0-9;]*[a-zA-Z]/, "", k)
+      k = match(k, /^[^:]*\/src/) ? substr(k, RSTART, RLENGTH) : ""
+      if (NR > 1 && k != p) print ""
+      print
+      p = k
+    }'

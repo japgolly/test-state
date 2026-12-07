@@ -21,21 +21,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-### 46. Broken shell scripts in `bin/`
-- **Locations:**
-  - `bin/todo:2`, `bin/todo-count:2, 6`, `bin/todo-list:2, 6-11`
-  - `bin/latest-version-chromedriver:18-24`, `bin/latest-version-geckodriver:1-4`
-- **Issue:**
-  1. `bin/todo*`: `readlink -e` is GNU-only (fails on macOS so `cd "$(dirname "")"/..` leaves the repo into its parent directory); `bin/todo-list` uses gawk-only 3-arg `match(..., a)` (syntax error on BSD `awk`/`mawk`), captures `"shared"`/`"jvm"`/`"js"` instead of the module name for cross-projects, uses deprecated `egrep`/`fgrep`, scans `target`/`.bloop`, omits `-H` on `grep`, and leaves `$colour` unquoted. `bin/todo-count` prints a blank line on 0 matches.
-  2. `bin/latest-version-chromedriver`: `chromedriver.storage.googleapis.com` stopped publishing after Chrome 114 (Chrome 115+ uses Chrome for Testing); uses lexicographic `sort` instead of `sort -V`, GNU-only `\n` in `sed` replacement, deprecated `fgrep`, `curl -s` without `-f`, and `exec` on a pipeline stage.
-  3. `bin/latest-version-geckodriver`: Lacks `set -euo pipefail`, scrapes HTML instead of the `Location` redirect header (`curl -fsSI`), uses GNU-only `\n` in `sed` replacement, and uses `exec` before a pipeline.
-- **Proposed Change:**
-  - In `bin/todo*`: resolve script directory portably with `script_dir="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"`, prune `target`/`.bloop`/`./project` in `find`, use `grep -F -H --color="$colour" -n TODO`, group by `split($1, a, "/")` -> `a[1]` in POSIX `awk`, and guard `END{if (t != "") print t}` in `todo-count`.
-  - In `bin/latest-version-chromedriver`: query `https://googlechromelabs.github.io/chrome-for-testing/LATEST_RELEASE_${major_ver}` with `curl -fsS`.
-  - In `bin/latest-version-geckodriver`: add `set -euo pipefail` and extract the tag from `curl -fsSI https://github.com/mozilla/geckodriver/releases/latest | tr -d '\r' | sed -n 's|^[Ll]ocation: .*/releases/tag/v||p'`.
-
----
-
 ### 47. Dead diagram/CI URLs, broken anchor link, and non-compiling / stale API snippets in docs
 - **Locations:**
   1. **Dead links & badges:**
