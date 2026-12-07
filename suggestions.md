@@ -41,18 +41,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-### 49. `DomZipper.exists(sel, suchThat)` evaluates `suchThat` on all matched elements instead of short-circuiting
-- **Location:** `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZipper.scala:179-180` and `dom-zipper/shared/src/main/scala/teststate/domzipper/DomZipperBase.scala:109-113`
-- **Current Code:**
-```scala
-  def exists(sel: String, suchThat: Self[F, A] => Boolean): Boolean =
-    collect0n(sel).filter(suchThat).nonEmpty
-```
-- **Issue:** `collect0n(sel).filter(suchThat).nonEmpty` evaluates `rawResults.filter(suchThat)`, invoking `suchThat` on every matched element and allocating a filtered `Vector` just to check emptiness. In Selenium, this performs `N` WebDriver round-trips instead of stopping at the first match.
-- **Proposed Change:** Change `DomZipper.exists(sel, suchThat)` to `collect0n(sel).rawResults.exists(suchThat)`, and override it in `DomZipperBase` to `runCssQuery(sel).exists(dom => suchThat(addLayer(Layer("collect", sel, dom))))` to also avoid wrapping unmatched elements.
-
----
-
 ### 50. `Runner.Progress.prepareNext` causes O(N²) tail copying on `CoProduct`s yielding multi-element `Product`s and allocates per step
 - **Location:** `core/shared/src/main/scala/teststate/run/Runner.scala:67-68, 96-102`
 - **Current Code:**

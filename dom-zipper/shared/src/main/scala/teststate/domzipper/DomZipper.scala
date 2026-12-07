@@ -184,7 +184,7 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
     collect0n(sel).nonEmpty
 
   def exists(sel: String, suchThat: Self[F, A] => Boolean): Boolean =
-    collect0n(sel).filter(suchThat).nonEmpty
+    collect0n(sel).rawResults.exists(suchThat)
 
   def findSelfOrChildWithAttribute(attr: String): F[Option[Self[F, A]]] =
     getAttribute(attr) match {

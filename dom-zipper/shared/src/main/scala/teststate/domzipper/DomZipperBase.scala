@@ -112,6 +112,9 @@ trait DomZipperBase[F[_], Dom, A, Self[G[_], B] <: DomZipperBase[G, Dom, B, Self
   final override def exists(sel: String): Boolean =
     runCssQuery(sel).nonEmpty
 
+  final override def exists(sel: String, suchThat: Self[F, A] => Boolean): Boolean =
+    runCssQuery(sel).exists(dom => suchThat(addLayer(Layer("collect", sel, dom))))
+
   override def selectedOption: F[DomCollection[Self, F, Option, Dom, A]] =
     tagName.toUpperCase match {
       case "SELECT" =>

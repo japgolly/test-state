@@ -788,6 +788,14 @@ object DomZipperJsoupTest extends TestSuite {
       }
     }
 
+    "existsShortCircuits" - {
+      val z = DomZipperJsoup.parseBody("<ul><li>a</li><li>b</li><li>c</li></ul>")
+      var checks = 0
+      val found = z.exists("li", el => { checks += 1; el.innerText == "a" })
+      assert(found)
+      assertEq(checks, 1)
+    }
+
   }
 
 }
