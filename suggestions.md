@@ -6,32 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 36. `ErrorHandler.toStringWithStackTrace` trims indentation only from the first stack frame and leaves trailing `\r` on CRLF platforms
-- **Location:** `core/shared/src/main/scala/teststate/typeclass/ErrorHandler.scala:47-62`
-- **Current Code:**
-```scala
-      val lines = if (traceOnly.isEmpty) Nil else traceOnly.split('\n').toList
-      val st = stackTraceMod(lines).mkString("\n").trim
-      if (st.isEmpty)
-        errStr
-      else
-        s"$errStr\n$st"
-```
-- **Issue:**
-  1. Calling `.trim` on the joined `mkString("\n")` strips the leading `\t` from line 1 only while leaving `\t` on lines 2..N.
-  2. `traceOnly.split('\n')` leaves trailing `\r` on every line on Windows (`\r\n`), breaking `$`-anchored `Pattern` matchers and embedding `\r` in the result.
-- **Proposed Change:**
-```scala
-      val lines = if (traceOnly.isEmpty) Nil else traceOnly.linesIterator.toList
-      val modLines = stackTraceMod(lines)
-      if (modLines.isEmpty || modLines.forall(_.trim.isEmpty))
-        errStr
-      else
-        s"$errStr\n${modLines.mkString("\n")}"
-```
-
----
-
 ### 37. Scala.js `Platform.threadSleep` uses `System.err.print` without a newline, silently buffering/dropping the warning
 - **Location:** `core/js/src/main/scala/teststate/typeclass/Platform.scala:7-9`
 - **Current Code:**
