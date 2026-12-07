@@ -6,19 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 37. Scala.js `Platform.threadSleep` uses `System.err.print` without a newline, silently buffering/dropping the warning
-- **Location:** `core/js/src/main/scala/teststate/typeclass/Platform.scala:7-9`
-- **Current Code:**
-```scala
-  @nowarn("cat=unused")
-  def threadSleep(timeMs: Long): Unit =
-    System.err.print("Thread.sleep() unavailable on JavaScript.")
-```
-- **Issue:** Scala.js's `JSConsoleBasedPrintStream` (`System.err`) buffers characters until a `'\n'` is written or `flush()` is called before invoking `console.error(...)`. Without a newline, the warning is silently swallowed unless something else writes a newline to `System.err`, and repeated calls concatenate onto one line.
-- **Proposed Change:** Use `System.err.println("Thread.sleep() unavailable on JavaScript.")`.
-
----
-
 ### 38. `DisplayFailure.expectNotEqual` delegates to `expectedToChange`, producing misleading failure messages on `not.equal`, `not.changeTo`, `not.increaseBy`, and `not.decreaseBy`
 - **Location:** `core/shared/src/main/scala/teststate/dsl/DisplayFailure.scala:5-8, 22-26, 50-51` and `core/shared/src/main/scala/teststate/dsl/Dsl.scala:279-281`
 - **Current Code:**
