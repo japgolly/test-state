@@ -6,33 +6,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ## Medium-Severity Bugs, Defects, Build, Scripts & Docs
 
-### 42. `DomZipperJsoupF.Constructors.parseBody` drops leading `<style>`/`<script>`/`<meta>`/`<link>` tags when passed body inner HTML
-- **Location:** `dom-zipper-jsoup/src/main/scala/teststate/domzipper/jsoup/DomZipperJsoupF.scala:41-45`
-- **Current Code:**
-```scala
-    def parseBody(bodyHtml: String)(implicit scrub: HtmlScrub): DomZipperJsoupF[F, Dom] = {
-      // Jsoup is weird
-      val j = Jsoup.parse(s"<html>$bodyHtml</html>").selectFirst("body")
-      apply("body", j)
-    }
-```
-- **Issue:** When `bodyHtml` does not begin with `<body...>`, HTML5's `before head` insertion mode moves leading `<style>`, `<script>`, `<meta>`, `<link>`, `<title>`, and `<noscript>` elements into `<head>`, so `.selectFirst("body")` silently drops them.
-- **Proposed Change:** Add a precompiled regex `private val startsWithBodyTag = "(?is)^\\s*<body(?:\\s|>)".r` on `object DomZipperJsoupF` and wrap accordingly:
-```scala
-    def parseBody(bodyHtml: String)(implicit scrub: HtmlScrub): DomZipperJsoupF[F, Dom] = {
-      // Jsoup is weird
-      val wrapped =
-        if (startsWithBodyTag.findFirstIn(bodyHtml).isDefined)
-          s"<html>$bodyHtml</html>"
-        else
-          s"<html><body>$bodyHtml</body></html>"
-      val j = Jsoup.parse(wrapped).selectFirst("body")
-      apply("body", j)
-    }
-```
-
----
-
 ### 43. `ExtCats.catsMonoidMonoComposableEmpty` is ambiguous for `Monoid[Points[O, S, E]]`
 - **Location:** `ext-cats/shared/src/main/scala/teststate/ExtCats.scala:10-14`
 - **Current Code:**

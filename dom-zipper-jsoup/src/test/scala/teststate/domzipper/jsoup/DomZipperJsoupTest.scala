@@ -767,6 +767,27 @@ object DomZipperJsoupTest extends TestSuite {
       assert($("form").failToEither.matches("[invalid").isLeft)
     }
 
+    "parseBody" - {
+      "preservesLeadingHeadTags" - {
+        val z = DomZipperJsoup.parseBody("<style>.a{}</style><script>1</script><div>hi</div>")
+        assert(z.exists("style"))
+        assert(z.exists("script"))
+        assertEq(z.apply("div").innerText, "hi")
+      }
+
+      "bodyTagInput" - {
+        val z = DomZipperJsoup.parseBody("""<body class="main"><style>.a{}</style><div>hi</div></body>""")
+        assertEq(z.classes, Set("main"))
+        assert(z.exists("style"))
+        assertEq(z.apply("div").innerText, "hi")
+      }
+
+      "customBodyPrefixedTag" - {
+        val z = DomZipperJsoup.parseBody("<body-widget>hi</body-widget>")
+        assertEq(z.apply("body-widget").innerText, "hi")
+      }
+    }
+
   }
 
 }

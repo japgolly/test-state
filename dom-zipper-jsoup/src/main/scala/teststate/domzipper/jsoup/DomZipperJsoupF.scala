@@ -1,5 +1,6 @@
 package teststate.domzipper.jsoup
 
+import java.util.regex.Pattern
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import teststate.domzipper.DomZipper.{CssSelResult, Layer}
@@ -20,6 +21,9 @@ object DomZipperJsoupF {
   private val rootDomFn: DomZipperBase.Layers[Dom] => Dom =
     _.latest.dom
 
+  private val startsWithBodyTag =
+    Pattern.compile("^\\s*<body(?:\\s|>|/)", Pattern.CASE_INSENSITIVE)
+
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
     import org.jsoup.nodes.Element
 
@@ -39,8 +43,12 @@ object DomZipperJsoupF {
       this.html(Jsoup.parse(html))
 
     def parseBody(bodyHtml: String)(implicit scrub: HtmlScrub): DomZipperJsoupF[F, Dom] = {
-      // Jsoup is weird
-      val j = Jsoup.parse(s"<html>$bodyHtml</html>").selectFirst("body")
+      val wrapped =
+        if (startsWithBodyTag.matcher(bodyHtml).find())
+          s"<html>$bodyHtml</html>"
+        else
+          s"<html><body>$bodyHtml</body></html>"
+      val j = Jsoup.parse(wrapped).selectFirst("body")
       apply("body", j)
     }
 
