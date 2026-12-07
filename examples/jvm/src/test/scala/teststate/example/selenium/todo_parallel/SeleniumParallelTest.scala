@@ -2,9 +2,7 @@ package teststate.example.selenium.todo_parallel
 
 import java.util.concurrent.Executors
 import scala.concurrent.duration._
-import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
-import scala.concurrent.Await
+import scala.concurrent.{Await, ExecutionContext, Future}
 import teststate.example.selenium.TestState._
 import teststate.example.selenium.todo_parallel.TodoTestDsl._
 import utest._
