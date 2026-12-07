@@ -21,22 +21,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-### 47. Dead diagram/CI URLs, broken anchor link, and non-compiling / stale API snippets in docs
-- **Locations:**
-  1. **Dead links & badges:**
-     - `README.md:5`: defunct `travis-ci.org` badge (CI is GitHub Actions on `main`).
-     - `README.md:19`: broken anchor `#supportexamples` (heading is `# Support` -> `#support`).
-     - `README.md:86`, `doc/COMPOSE.md:79`, `doc/DSL.md:25, 42`, `doc/TYPES.md:46`, `doc/changelog/2.2.0.md:27`: diagrams point to dead `https://rawgit.com/japgolly/test-state/master/doc/*.gv.svg` (use relative paths like `doc/retries.gv.svg` / `runner.gv.svg`).
-  2. **Incorrect / non-compiling code snippets:**
-     - `doc/USAGE.md:13, 51-59, 79`: stale `TestStateVer = "2.4.1"`; falsely claims `domzipper.{jsoup,selenium,sizzle}.Exports` already extend Core (`teststate.Exports`); omits `teststate.selenium.Exports`; shows Scalaz `.unsafePerformIO` on `cats.effect.IO` instead of `.unsafeRunSync()`.
-     - `doc/COMPOSE.md:65`: `Plan.actions` does not exist (it is `Plan.action`, singular).
-     - `doc/SELENIUM.md:25, 73`: `Dsl.action(...)` does not compile (`object Dsl` has no `.action`; must be called on a `dsl` instance); stray `_` in `webDriver => ..._`.
-     - `doc/TYPES.md:61, 72-73` and `doc/runner.gv:15`: references removed `Attempt[+E]` (now `ErrorHandler[+E]`), removed `cats.data.Xor`, and deprecated `.run(new Ref)` instead of `.withRef(new Ref).run()`.
-     - `example-react/README.md:51, 77, 112, 132`: references removed `HtmlDomZipper` instead of `DomZipperJs`.
-     - `doc/changelog/3.2.0.md:11`: unbalanced parentheses `.test((???)`.
-
----
-
 ## Performance & Allocation Optimisations
 
 ### 48. `DomZippersFastAndSlow.slowOnly` executes every navigation/collection query twice (2× WebDriver round-trips)

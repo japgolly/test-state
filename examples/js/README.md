@@ -63,7 +63,7 @@ Firstly we create a `TestState` object for the project that combines our depende
 
 Next we create a class to observe the component.
 ```scala
-class TodoObs($: HtmlDomZipper)
+class TodoObs($: DomZipperJs)
 ```
 
 And we create a DSL and put it somewhere.
@@ -89,7 +89,7 @@ There are a number of ways to do this, an easy way is by CSS selector expression
 We know there's only one `<table>` in the output, and that the numbers are in the 2nd `<td>`.
 And so we write this into our observation.
 ```scala
-class TodoObs($: HtmlDomZipper) {
+class TodoObs($: DomZipperJs) {
 
   // There is only one <table>
   private val summaryTable = $("table")
@@ -124,7 +124,7 @@ First we capture the checkbox DOM,
 ```scala
 import org.scalajs.dom.html
 
-class TodoObs($: HtmlDomZipper) {
+class TodoObs($: DomZipperJs) {
 
   val showCompleteInput =
     $("label:contains('Show') input").domAs[html.Input]
@@ -144,7 +144,7 @@ val toggleShowCompleted =
 Now let's make sure that whenever it's invoked, it ensures that the checkbox changes.
 First collect the value:
 ```scala
-class TodoObs($: HtmlDomZipper) {
+class TodoObs($: DomZipperJs) {
 
   val showCompleteInput =
     $("label:contains('Show') input").domAs[html.Input]

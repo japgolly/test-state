@@ -61,9 +61,9 @@ or you can make it `implicit` and call `.lift` on test constituents such as `Act
 ## Plans and Tests
 
 Create a `Plan` from `Actions` and/or `Invariants` by using one of:
-* `Plan.apply`
-* `Plan.actions`
-* `Plan.invariants`
+* `Plan(actions, invariants)`
+* `Plan.action(actions)`
+* `Plan.invariants(invariants)`
 
 Add/modify `Actions` and/or `Invariants` to an existing `Plan` by using one of:
 * `plan.addInvariants`
