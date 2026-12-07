@@ -41,35 +41,6 @@ A fresh, repository-wide audit of `test-state` covering `core`, `dom-zipper*`, `
 
 ---
 
-### 52. `Dsl.ActionB.apply` and `update` perform two nested `EM.map` calls per action execution
-- **Location:** `core/shared/src/main/scala/teststate/dsl/Dsl.scala:126-139`
-- **Current Code:**
-```scala
-    def apply[U](f: ROS => F[U]): Actions =
-      attempt(f.andThen(EM.map(_)(_ => None)))
-...
-    def update(f: ROS => F[S]): Actions =
-      updateBy(i => EM.map(f(i))(Function.const))
-```
-- **Issue:** Both `apply` (the most common action builder) and `update` run two consecutive `EM.map` calls (allocating an extra `Future` and scheduling an extra `ExecutionContext` hop on every action for async `ExecutionModel`s).
-- **Proposed Change:** Implement `apply` and `update` directly via `full` with a single `EM.map` (capturing only `i.state`, not `i: ROS`):
-```scala
-    def apply[U](f: ROS => F[U]): Actions =
-      full { i =>
-        val nextS: E Or S = Right(i.state)
-        val next: E Or (O => E Or S) = Right(_ => nextS)
-        EM.map(f(i))(_ => next)
-      }
-
-    def update(f: ROS => F[S]): Actions =
-      full(i => EM.map(f(i)) { s =>
-        val nextS: E Or S = Right(s)
-        Right(_ => nextS)
-      })
-```
-
----
-
 ### 53. `CollectionAssertions` and `FocusColl.size` unnecessary allocations & traversals
 - **Locations:**
   1. `core/shared/src/main/scala/teststate/dsl/CollectionAssertions.scala:411-420`: `EqualIncludingOrder.Pos` copies both `source` and `expect` into fresh `Vector`s via `.iterator.toVector` even when they pass and even when already `Vector`s or reusable `Iterable`s.

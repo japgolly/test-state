@@ -178,7 +178,11 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
 
   final class ActionB(actionName: ActionName) {
     def apply[U](f: ROS => F[U]): Actions =
-      attempt(f.andThen(EM.map(_)(_ => None)))
+      full { i =>
+        val nextS: E Or S = Right(i.state)
+        val next: E Or (O => E Or S) = Right(_ => nextS)
+        EM.map(f(i))(_ => next)
+      }
 
     def attempt(f: ROS => F[Option[E]]): Actions =
       full { i =>
@@ -187,7 +191,10 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       }
 
     def update(f: ROS => F[S]): Actions =
-      updateBy(i => EM.map(f(i))(Function.const))
+      full(i => EM.map(f(i)) { s =>
+        val nextS: E Or S = Right(s)
+        Right((_: O) => nextS): E Or (O => E Or S)
+      })
 
     def updateBy(f: ROS => F[O => S]): Actions =
       full(i => EM.map(f(i))(os => Right(os.andThen(Right(_)))))
