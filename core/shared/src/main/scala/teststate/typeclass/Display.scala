@@ -37,8 +37,10 @@ object Display {
   def by[A, B](f: A => B)(implicit d: Display[B]): Display[A] =
     new Display(d.display compose f)
 
-  private val anyToStringFn: Any => String =
-    _.toString
+  private val anyToStringFn: Any => String = {
+    case null => "null"
+    case a    => a.toString
+  }
 
   def byToString[A]: Display[A] =
     Display(anyToStringFn)
@@ -90,15 +92,23 @@ object Display {
 //    implicit def testStateDisplayByte   : Display[Byte   ] = byToString
 
     implicit val testStateDisplayString: Display[String] =
-      build { (sb, s) =>
-        if (s.contains('\n')) {
-          sb.append(s)
-        } else {
+      Display { s =>
+        if (s eq null)
+          "null"
+        else if (s.indexOf('\n') >= 0)
+          s
+        else {
+          val len = s.length
+          val sb = new StringBuilder(len + 2)
           sb append '"'
-          s.foreach(escapeChar(sb, '"'))
+          var i = 0
+          while (i < len) {
+            escapeChar(sb, '"')(s.charAt(i))
+            i += 1
+          }
           sb append '"'
+          sb.result()
         }
-        ()
       }
 
     implicit val testStateDisplayChar: Display[Char] =
