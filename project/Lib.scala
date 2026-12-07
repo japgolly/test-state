@@ -48,7 +48,7 @@ object Lib {
         if (isSnapshot.value)
           Nil
         else {
-          val a = p.base.toURI.toString.replaceFirst("[^/]+/?$", "")
+          val a = (LocalRootProject / baseDirectory).value.toURI.toString
           val g = s"https://raw.githubusercontent.com/japgolly/$ghProject"
           val flag = if (isDotty) "-scalajs-mapSourceURI" else "-P:scalajs:mapSourceURI"
           s"$flag:$a->$g/v$ver/" :: Nil
