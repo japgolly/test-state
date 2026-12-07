@@ -1,7 +1,7 @@
 package teststate.domzipper
 
 import teststate.domzipper.DomZipper._
-import teststate.domzipper.ErrorHandler.ErrorHandlerResultOps
+import teststate.domzipper.ErrorHandler.{ErrorHandlerResultOps, Id}
 
 trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
 
@@ -19,6 +19,12 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
 
   final def scrubHtml(f: String => String): Self[F, A] =
     scrubHtml(HtmlScrub(f))
+
+  def failBy[G[_]](g: ErrorHandler[G]): Self[G, A]
+
+  final def failToOption: Self[Option           , A] = failBy(ErrorHandler.ReturnOption)
+  final def failToEither: Self[Either[String, *], A] = failBy(ErrorHandler.ReturnEither)
+  final def throwErrors : Self[Id               , A] = failBy(ErrorHandler.Throw)
 
   def isCapable(c: DomZipper.Capability): Boolean
 

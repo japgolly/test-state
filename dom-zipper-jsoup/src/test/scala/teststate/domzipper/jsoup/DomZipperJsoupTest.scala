@@ -834,6 +834,24 @@ object DomZipperJsoupTest extends TestSuite {
         assertEq(items.map(_.dom().innerText), Vector("a", "b"))
         assertEq(queries.toList, List("div", "li"))
       }
+
+      "failToOptionAndEither" - {
+        val html = "<div><span>hi</span></div>"
+        val fast = DomZipperJsoup.parseBody(html)
+        val (probe, queries) = mkProbe(html)
+        val both = DomZippersFastAndSlow[ErrorHandler.Id, DomZipperJsoupF, JsoupElement, JsoupElement, ProbeZipper, JsoupElement, JsoupElement](fast, probe)
+
+        assert(both.failToOption("missing").isEmpty)
+        assert(both.failToEither("missing").isLeft)
+        assertEq(both.failToOption("span").map(_.dom().innerText), Some("hi"))
+        assert(both.failToOption.selectedOption.isEmpty)
+
+        queries.clear()
+        val slowOpt = both.slowOnly().failToOption
+        assert(slowOpt("missing").isEmpty)
+        assertEq(slowOpt("span").map(_.dom().innerText), Some("hi"))
+        assertEq(queries.toList, List("missing", "span"))
+      }
     }
 
   }

@@ -26,6 +26,13 @@ trait ErrorHandler[Result[_]] {
       case NonFatal(t) => fail(Option(t.getMessage).getOrElse(t.toString))
     }
 
+  /** @since 3.3.0 */
+  def toEither[A](r: => Result[A]): Either[String, A]
+
+  /** @since 3.3.0 */
+  final def trans[G[_], A](g: ErrorHandler[G])(r: => Result[A]): G[A] =
+    g(toEither(r))
+
   private[domzipper] final val C01 = new DomZipper.DomCollection.Container01()(this)
   private[domzipper] final val C0N = new DomZipper.DomCollection.Container0N()(this)
   private[domzipper] final val C1N = new DomZipper.DomCollection.Container1N()(this)
@@ -55,6 +62,11 @@ object ErrorHandler {
 
     override def attempt[A](a: => A): A =
       a
+
+    override def toEither[A](r: => A): Either[String, A] =
+      try Right(r) catch {
+        case NonFatal(t) => Left(Option(t.getMessage).getOrElse(t.toString))
+      }
   }
 
   type ErrMsgOr[A] = Either[String, A]
@@ -65,12 +77,14 @@ object ErrorHandler {
     override def map[A, B](r: ErrMsgOr[A])(f: A => B)               = r map f
     override def flatMap[A, B](r: ErrMsgOr[A])(f: A => ErrMsgOr[B]) = r flatMap f
     override def apply[A](e: ErrMsgOr[A])                           = e
+    override def toEither[A](r: => ErrMsgOr[A]): Either[String, A]  = r
   }
 
   object ReturnOption extends ErrorHandler[Option] {
-    override def pass[A](a: A)                                  = Some(a)
-    override def fail[A](e: => String)                          = None
-    override def map[A, B](r: Option[A])(f: A => B)             = r map f
-    override def flatMap[A, B](r: Option[A])(f: A => Option[B]) = r flatMap f
+    override def pass[A](a: A)                                   = Some(a)
+    override def fail[A](e: => String)                           = None
+    override def map[A, B](r: Option[A])(f: A => B)              = r map f
+    override def flatMap[A, B](r: Option[A])(f: A => Option[B])  = r flatMap f
+    override def toEither[A](r: => Option[A]): Either[String, A] = r.toRight("Failed.")
   }
 }

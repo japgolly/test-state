@@ -2,7 +2,6 @@ package teststate.domzipper
 
 import teststate.domzipper.DomZipper._
 import teststate.domzipper.DomZipperBase._
-import teststate.domzipper.ErrorHandler.Id
 
 trait DomZipperBase[F[_], Dom, A, Self[G[_], B] <: DomZipperBase[G, Dom, B, Self]] extends DomZipper[F, Dom, A, Self] {
   import DomCollection.Container
@@ -26,12 +25,8 @@ trait DomZipperBase[F[_], Dom, A, Self[G[_], B] <: DomZipperBase[G, Dom, B, Self
   final override def scrubHtml(f: HtmlScrub): Self[F, A] =
     copySelf(htmlScrub >> f, F)
 
-  final def failBy[G[_]](g: ErrorHandler[G]): Self[G, A] =
+  final override def failBy[G[_]](g: ErrorHandler[G]): Self[G, A] =
     copySelf(htmlScrub, g)
-
-  final def failToOption: Self[Option           , A] = failBy(ErrorHandler.ReturnOption)
-  final def failToEither: Self[Either[String, *], A] = failBy(ErrorHandler.ReturnEither)
-  final def throwErrors : Self[Id               , A] = failBy(ErrorHandler.Throw)
 
   override def enrichErr(msg: String): String =
     msg + "\n" + describe

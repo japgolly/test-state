@@ -30,17 +30,23 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
   protected val isCapableFn: DomZipper.Capability => Boolean
   override final def isCapable(c: DomZipper.Capability) = isCapableFn(c)
 
-  // This is embarrassing. Scala won't let me specify SD alone in place of Dom in the class definition.
-  protected implicit def ffs0(z: () => F[SD]): Dom
-  protected implicit def ffs1(z: DomZippersFastAndSlow[F, () => F[SD], () => F[SD]]): DomZippersFastAndSlow[F, Dom, Dom]
-  protected implicit def ffs2[B](z: DomZippersFastAndSlow[F, () => F[SD], B]): DomZippersFastAndSlow[F, Dom, B]
-  protected implicit def ffs3[B](z: Vector[DomZippersFastAndSlow[F, () => F[SD], B]]): Vector[DomZippersFastAndSlow[F, Dom, B]]
+  protected val toDom: (() => F[SD]) => Dom
+
+  override final def failBy[G[_]](g: ErrorHandler[G]): DomZippersFastAndSlow[G, Dom, A] = {
+    val f = F
+    val p = peek
+    val td = toDom
+    pos.failBy(g).toDomZipperWithDom[Dom, A](
+      d => td(() => g.trans(f)(d())),
+      posG => p(posG.failBy(f))
+    )
+  }
 
   private def bimap(f: Fast => Fast, s: Slow => Slow): DomZippersFastAndSlow[F, Dom, A] =
-    pos.bimap(f, s).toDomZipper(peek)
+    pos.bimap(f, s).toDomZipperWithDom(toDom, peek)
 
   private def bimapF(f: Fast => F[Fast], s: Slow => F[Slow]): F[DomZippersFastAndSlow[F, Dom, A]] =
-    pos.bimapF(f, s).map(_.toDomZipper(peek))
+    pos.bimapF(f, s).map(_.toDomZipperWithDom(toDom, peek))
 
   private def cmap[C[_]](runF: Fast => DomCollection[FastF, F, C, FX, FD],
                          runS: Slow => DomCollection[SlowF, F, C, SX, SD]) = {
@@ -49,7 +55,7 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
     val rawResults = pos.isSlowOnly match {
       case Some(ev) =>
         colF.rawResults.map(f =>
-          FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f, () => F.pass(ev(f)), isCapableFn, pos.isSlowOnly).toDomZipper(peek))
+          FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f, () => F.pass(ev(f)), isCapableFn, pos.isSlowOnly).toDomZipperWithDom(toDom, peek))
       case None =>
         lazy val colS = slow().map(runS)
         Vector.tabulate(colF.size) { i =>
@@ -63,7 +69,7 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
                 F.fail[Slow](cs.enrichErr(s"Inconsistency detected: element $i missing in slow DOM (found ${rs.length})."))
             }
           }
-          FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f, () => s, isCapableFn).toDomZipper(peek)
+          FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](f, () => s, isCapableFn).toDomZipperWithDom(toDom, peek)
         }
     }
     new DomCollection[({ type L[X[_], Y] = DomZippersFastAndSlow[X, Dom, Y] })#L, F, C, Dom, A](
@@ -76,14 +82,14 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
 
   /** Drops the fast DomZipper and uses the slow one exclusively. */
   def slowOnly(): F[DomZippersFastAndSlow[F, Dom, Dom]] =
-    pos.slowOnly().map(_.toDomZipperRoot)
+    pos.slowOnly().map(p => p.toDomZipperWithDom[Dom, Dom](toDom, toDom compose p.rootRomFn))
 
   override final protected def newStore[B](pos: FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD], peek: Peek[B]) =
-    pos.toDomZipper(peek)
+    pos.toDomZipperWithDom(toDom, peek)
 
-  override final def dom = pos.rootRomFn(pos)
+  override final def dom = toDom(pos.rootRomFn(pos))
 
-  override final def unmap = pos.toDomZipperRoot
+  override final def unmap = pos.toDomZipperWithDom[Dom, Dom](toDom, toDom compose pos.rootRomFn)
 
   override def describe = fast.describe
 
@@ -145,7 +151,7 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
                   val idx = allSlow.indexWhere(_.extract == sel.extract)
                   val fastCol = fast.collect0n("option")
                   if (idx >= 0 && fastCol.rawResults.isDefinedAt(idx)) {
-                    val pair = FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](fastCol.rawResults(idx), () => F.pass(sel), isCapableFn).toDomZipper(peek)
+                    val pair = FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD](fastCol.rawResults(idx), () => F.pass(sel), isCapableFn).toDomZipperWithDom(toDom, peek)
                     F.pass[Res](new DomCollection[({ type L[X[_], Y] = DomZippersFastAndSlow[X, Dom, Y] })#L, F, Option, Dom, A](
                       enrichErr  = fastCol.enrichErr,
                       rawResults = Vector(pair),
@@ -216,9 +222,19 @@ object DomZippersFastAndSlow {
     FastAndSlow[F, Fast, FX, FD, Slow, SX, SD](fast, () => F.pass(slow), capabilities.contains).toDomZipperRoot
   }
 
+  sealed trait SameZipper[FastF[f[_], a], FD, SlowF[f[_], a], SD] {
+    def apply[H[_]](f: FastF[H, FD]): SlowF[H, SD]
+  }
+  object SameZipper {
+    def refl[Z[f[_], a], A]: SameZipper[Z, A, Z, A] =
+      new SameZipper[Z, A, Z, A] {
+        override def apply[H[_]](f: Z[H, A]): Z[H, A] = f
+      }
+  }
+
   /** Uses the given zipper exclusively without duplicating queries. */
   def slowOnly[F[_], Z[f[_], a] <: DomZipper[f, D, a, Z], D, A](slow: Z[F, A])(implicit F: ErrorHandler[F]): AtHome[F, A] =
-    FastAndSlow[F, Z, D, A, Z, D, A](slow, () => F.pass(slow), slow.isCapable, Some(implicitly[Z[F, A] =:= Z[F, A]])).toDomZipperRoot
+    FastAndSlow[F, Z, D, A, Z, D, A](slow, () => F.pass(slow), slow.isCapable, Some(SameZipper.refl)).toDomZipperRoot
 
   final case class FastAndSlow[F[_],
                                FastF[f[_], a] <: DomZipper[f, FX, a, FastF], FX, FD,
@@ -226,12 +242,23 @@ object DomZippersFastAndSlow {
                              ](fast: FastF[F, FD],
                                slow: () => F[SlowF[F, SD]],
                                isCapableFn: DomZipper.Capability => Boolean,
-                               isSlowOnly: Option[FastF[F, FD] =:= SlowF[F, SD]] = None)
+                               isSlowOnly: Option[SameZipper[FastF, FD, SlowF, SD]] = None)
                               (implicit val F: ErrorHandler[F]) {
 
     type Fast = FastF[F, FD]
     type Slow = SlowF[F, SD]
     type Dom = () => F[SD]
+
+    def failBy[G[_]](g: ErrorHandler[G]): FastAndSlow[G, FastF, FX, FD, SlowF, SX, SD] = {
+      val f2: FastF[G, FD] = fast.failBy(g)
+      isSlowOnly match {
+        case Some(ev) =>
+          FastAndSlow[G, FastF, FX, FD, SlowF, SX, SD](f2, () => g.pass(ev(f2)), isCapableFn, isSlowOnly)(g)
+        case None =>
+          lazy val s2: G[SlowF[G, SD]] = g.map(F.trans(g)(slow()))(_.failBy(g))
+          FastAndSlow[G, FastF, FX, FD, SlowF, SX, SD](f2, () => s2, isCapableFn, None)(g)
+      }
+    }
 
     def bimap(f: Fast => Fast, s: Slow => Slow): FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD] = {
       val f2 = f(fast)
@@ -254,14 +281,17 @@ object DomZippersFastAndSlow {
     val rootRomFn: FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD] => Dom =
       f => () => f.slow().map(_.extract)
 
-    def toDomZipper[A](f: FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD] => A): DomZippersFastAndSlow[F, Dom, A] = {
+    def toDomZipper[A](f: FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD] => A): DomZippersFastAndSlow[F, Dom, A] =
+      toDomZipperWithDom[Dom, A](identity, f)
+
+    def toDomZipperWithDom[Dom2, A](toDomFn: Dom => Dom2, f: FastAndSlow[F, FastF, FX, FD, SlowF, SX, SD] => A): DomZippersFastAndSlow[F, Dom2, A] = {
       type _FastF[f[_], a] = FastF[f, a]
       type _SlowF[f[_], a] = SlowF[f, a]
       type _FX = FX
       type _SX = SX
       type _FD = FD
       type _SD = SD
-      new DomZippersFastAndSlow[F, Dom, A] {
+      new DomZippersFastAndSlow[F, Dom2, A] {
         override protected type FastF[f[_], a] = _FastF[f, a]
         override protected type SlowF[f[_], a] = _SlowF[f, a]
         override protected type FX = _FX
@@ -271,17 +301,14 @@ object DomZippersFastAndSlow {
         override protected val pos = FastAndSlow.this
         override protected val peek = f
         override protected val isCapableFn = FastAndSlow.this.isCapableFn
-        override protected implicit def ffs0(z: () => F[SD]): Dom = z
-        override protected implicit def ffs1(z: DomZippersFastAndSlow[F, () => F[SD], () => F[SD]]): DomZippersFastAndSlow[F, Dom, Dom] = z
-        override protected implicit def ffs2[B](z: DomZippersFastAndSlow[F, () => F[SD], B]): DomZippersFastAndSlow[F, Dom, B] = z
-        override protected implicit def ffs3[B](z: Vector[DomZippersFastAndSlow[F, () => F[SD], B]]): Vector[DomZippersFastAndSlow[F, Dom, B]] = z
+        override protected val toDom = toDomFn
       }
     }
 
     def toDomZipperRoot = toDomZipper(rootRomFn)
 
     def slowOnly(): F[FastAndSlow[F, SlowF, SX, SD, SlowF, SX, SD]] =
-      slow().map(s => FastAndSlow(s, () => F.pass(s), s.isCapable, Some(implicitly[Slow =:= Slow])))
+      slow().map(s => FastAndSlow(s, () => F.pass(s), s.isCapable, Some(SameZipper.refl)))
   }
 
 }
