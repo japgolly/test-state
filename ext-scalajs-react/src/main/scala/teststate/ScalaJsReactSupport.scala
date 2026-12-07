@@ -78,6 +78,9 @@ trait ScalaJsReactSupport extends domzipper.Exports {
       override def recover[E, A](f: => F[Or[Failure[E], A]])(implicit attempt: ErrorHandler[E]): F[Or[Failure[E], A]] =
         AsyncCallback.suspend(f).attempt.map(_.fold(t => teststate.data.Left(attempt(t)), identity))
 
+      override def attempt[A](f: => F[A]): F[Or[Throwable, A]] =
+        AsyncCallback.suspend(f).attempt.map(Or.fromScalaEither)
+
       override val now: F[Instant] =
         AsyncCallback.delay(Instant.now())
 

@@ -15,6 +15,7 @@ trait ExecutionModel[M[_]] {
   def tailrec[A, B](a: A)(rec: A => F[A Or B]): F[B]
   def tailrecA[A](a: A)(stop: A => Boolean)(rec: A => F[A]): F[A]
   def recover[E, A](f: => F[Failure[E] Or A])(implicit attempt: ErrorHandler[E]): F[Failure[E] Or A]
+  def attempt[A](f: => F[A]): F[Throwable Or A]
   def now: F[Instant]
   def schedule[A](task: => F[A], startAt: Instant): F[A]
   def doFinally[A, B](main: => F[A], last: => F[B]): F[A]
@@ -79,6 +80,9 @@ object ExecutionModel {
       override def recover[E, A](f: => Failure[E] Or A)(implicit attempt: ErrorHandler[E]): Failure[E] Or A =
         attempt.recover(f, Left(_))
 
+      override def attempt[A](f: => A): Throwable Or A =
+        try Right(f) catch { case t: Throwable => Left(t) }
+
       override def schedule[A](task: => A, startAt: Instant): A = {
         val waitTime = startAt.toEpochMilli - System.currentTimeMillis()
         if (waitTime > 0)
@@ -102,6 +106,9 @@ object ExecutionModel {
         attempt.recover(
           f.recover { case t: Throwable => Left(attempt(t)) },
           Future successful Left(_))
+
+      override def attempt[A](f: => F[A]): F[Throwable Or A] =
+        f.map(Right(_)).recover { case t: Throwable => Left(t) }
 
       override def now =
         Future successful Instant.now()

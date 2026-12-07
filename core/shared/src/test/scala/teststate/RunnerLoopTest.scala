@@ -28,6 +28,8 @@ object RunnerLoopTest extends TestSuite {
         ExecutionModel.Immediate.tailrecA[A](a)(stop)(x => rec(x)())
       override def recover[E, A](f: => Thunk[Failure[E] Or A])(implicit attempt: ErrorHandler[E]): Thunk[Failure[E] Or A] = () =>
         attempt.recover(f(), OrLeft(_))
+      override def attempt[A](f: => Thunk[A]): Thunk[Or[Throwable, A]] = () =>
+        try OrRight(f()) catch { case t: Throwable => OrLeft(t) }
       override def now: Thunk[Instant] = () => Instant.ofEpochMilli(nowMs)
       override def schedule[A](task: => Thunk[A], startAt: Instant): Thunk[A] = () => {
         val before = Instant.ofEpochMilli(nowMs)

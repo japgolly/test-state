@@ -1164,7 +1164,7 @@ object RunnerTest extends TestSuite {
 
     "lazyEffectAndTimed" - {
       import java.time.Instant
-      import teststate.data.{Left => OrLeft, Or}
+      import teststate.data.{Left => OrLeft, Or, Right => OrRight}
 
       type Thunk[A] = () => A
       def mkThunkEM(clock: () => Long, onSchedule: Instant => Unit = _ => ()): ExecutionModel[Thunk] = new ExecutionModel[Thunk] {
@@ -1178,6 +1178,8 @@ object RunnerTest extends TestSuite {
           ExecutionModel.Immediate.tailrecA[A](a)(stop)(x => rec(x)())
         override def recover[E, A](f: => Thunk[Failure[E] Or A])(implicit attempt: ErrorHandler[E]): Thunk[Failure[E] Or A] = () =>
           attempt.recover(f(), OrLeft(_))
+        override def attempt[A](f: => Thunk[A]): Thunk[Or[Throwable, A]] = () =>
+          try OrRight(f()) catch { case t: Throwable => OrLeft(t) }
         override def now: Thunk[Instant] = () => Instant.ofEpochMilli(clock())
         override def schedule[A](task: => Thunk[A], startAt: Instant): Thunk[A] = () => {
           onSchedule(startAt)

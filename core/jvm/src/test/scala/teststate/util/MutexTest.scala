@@ -119,6 +119,7 @@ object MutexTest extends TestSuite {
       override def tailrec[A, B](a: A)(rec: A => A Or B): B = ExecutionModel.Immediate.tailrec[A, B](a)(rec)
       override def tailrecA[A](a: A)(stop: A => Boolean)(rec: A => A): A = ExecutionModel.Immediate.tailrecA[A](a)(stop)(rec)
       override def recover[E, A](f: => Failure[E] Or A)(implicit attempt: ErrorHandler[E]): Failure[E] Or A = attempt.recover(f, Left(_))
+      override def attempt[A](f: => A): Throwable Or A = try Right(f) catch { case t: Throwable => Left(t) }
       override def now: Instant = nowFn
       override def doFinally[A, B](main: => A, last: => B): A = try main finally { last; () }
       override def schedule[A](task: => A, startAt: Instant): A = {
@@ -898,6 +899,8 @@ object MutexTest extends TestSuite {
           override def tailrecA[A](a: A)(stop: A => Boolean)(rec: A => Cancelable[A]): Cancelable[A] =
             throw new UnsupportedOperationException
           override def recover[E, A](f: => Cancelable[Failure[E] Or A])(implicit attempt: ErrorHandler[E]): Cancelable[Failure[E] Or A] =
+            throw new UnsupportedOperationException
+          override def attempt[A](f: => Cancelable[A]) =
             throw new UnsupportedOperationException
           override def now: Cancelable[Instant] =
             point(Instant.now())

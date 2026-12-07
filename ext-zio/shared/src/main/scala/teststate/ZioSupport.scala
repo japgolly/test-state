@@ -43,6 +43,9 @@ trait ZioSupport {
           .catchAll(t => ZIO.succeed(Left(attempt(t))))
           .catchAllDefect(t => ZIO.succeed(Left(attempt(t))))
 
+      override def attempt[A](f: => Task[A]): Task[Or[Throwable, A]] =
+        ZIO.suspendSucceed(f.map(Right(_))).catchAll(t => ZIO.succeed(Left(t)))
+
       override val now: Task[Instant] =
         Clock.instant
 
