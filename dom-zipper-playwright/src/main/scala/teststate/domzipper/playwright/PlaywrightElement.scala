@@ -3,6 +3,10 @@ package teststate.domzipper.playwright
 import com.microsoft.playwright.Locator
 import scala.jdk.CollectionConverters._
 
+object PlaywrightElement {
+  private[playwright] val whitespaceRegex = "\\s+".r.pattern
+}
+
 final case class PlaywrightElement(locator: Locator) {
   assert(locator.count() == 1,
     s"Locator [$locator] must point to exactly one element, but points to ${locator.count()} elements.")
@@ -13,7 +17,7 @@ final case class PlaywrightElement(locator: Locator) {
   def classNames(): Vector[String] =
     locator.getAttribute("class") match {
       case null => Vector.empty
-      case s    => s.split("\\s+").filter(_.nonEmpty).toVector
+      case s    => PlaywrightElement.whitespaceRegex.split(s).filter(_.nonEmpty).toVector
     }
 
   def parent(): Option[PlaywrightElement] = {
