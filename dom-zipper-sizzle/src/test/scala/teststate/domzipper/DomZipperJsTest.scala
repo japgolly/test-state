@@ -349,7 +349,8 @@ object DomZipperJsTest extends TestSuite {
       assert(!$.exists("h3", _.innerText == "NOPE"))
 
       var checks = 0
-      assert($.exists("option", el => { checks += 1; el.innerText == "Volvo" }))
+      val found = $.exists("option", el => { checks += 1; el.innerText == "Volvo" })
+      assert(found)
       assertEq(checks, 1)
     }
 
