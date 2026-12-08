@@ -70,11 +70,11 @@ object DomZipperPlaywrightTest extends TestSuite {
       "default" - assertEq($("select", 2 of 2).selectedOptionText, Some("A"))
       "live" - {
         val select = $("select", 1 of 2)
-        select.dom.locator.selectOption("audi")
+        select.dom.selectOption("audi")
         try
           assertEq(select.selectedOptionText, Some("Audi"))
         finally {
-          select.dom.locator.selectOption("saab")
+          select.dom.selectOption("saab")
           ()
         }
       }

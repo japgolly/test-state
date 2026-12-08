@@ -3,7 +3,6 @@
 - [Tutorial](#tutorial)
 - [Tips](#tips)
 - [Running tests in parallel](#running-tests-in-parallel)
-- [Extension methods](#extension-methods)
 
 ## Tutorial
 
@@ -58,20 +57,3 @@ A tutorial for writing tests with Playwright is
 Playwright is designed to be used in a single-threaded manner.
 For parallel testing, create a new `Playwright` instance per thread.
 See the tutorial linked above for more info.
-
-## Extension methods
-
-`DomZipperPlaywright` returns a `PlaywrightElement` as its DOM type.
-`PlaywrightElement` is a test-state wrapper around a Playwright `Locator`.
-An implicit conversion exists from `PlaywrightElement` to `Locator` so that you don't need to call `.locator`.
-
-`PlaywrightElement` provides the following additional methods:
-
-```scala
-def children(sel: String = "*"): Vector[PlaywrightElement]
-def classNames(): Vector[String]
-def matches(sel: String): Boolean
-def outerHTML(): String
-def parent(): Option[PlaywrightElement]
-def tagName(): String
-```

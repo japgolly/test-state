@@ -7,7 +7,7 @@ import teststate.domzipper.ErrorHandler.ErrorHandlerOptionOps
 import teststate.domzipper._
 
 object DomZipperPlaywrightF {
-  type Dom = PlaywrightElement
+  type Dom = Locator
 
   type DomCollection[F[_], C[_], A] = DomZipper.DomCollection[DomZipperPlaywrightF, F, C, Dom, A]
 
@@ -15,17 +15,23 @@ object DomZipperPlaywrightF {
 
   private implicit val cssSelPlaywright: CssSelEngine =
     DomZipper.CssSelEngine { (css, parent) =>
-      val loc = parent.locator.locator("css=" + css)
-      loc.all().asScala.iterator.map(PlaywrightElement.apply).toVector
+      val loc = parent.locator("css=" + css)
+      loc.all().asScala.toVector
     }
 
   private val rootDomFn: DomZipperBase.Layers[Dom] => Dom =
     _.latest.dom
 
+  private val whitespaceRegex =
+    "\\s+".r.pattern
+
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
 
-    def apply(name: String, loc: Locator)(implicit scrub: HtmlScrub): DomZipperPlaywrightF[F, Dom] =
-      new DomZipperPlaywrightF(DomZipperBase.Layers init Layer(name, "", PlaywrightElement(loc)), rootDomFn)
+    def apply(name: String, loc: Locator)(implicit scrub: HtmlScrub): DomZipperPlaywrightF[F, Dom] = {
+      assert(loc.count() == 1,
+        s"Locator [$loc] must point to exactly one element, but points to ${loc.count()} elements.")
+      new DomZipperPlaywrightF(DomZipperBase.Layers init Layer(name, "", loc), rootDomFn)
+    }
 
     def html(page: Page)(implicit scrub: HtmlScrub): DomZipperPlaywrightF[F, Dom] =
       apply("html", page.locator("css=html"))
@@ -72,41 +78,46 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
     new DomZipperPlaywrightF(layers, peek)($, h, g)
 
   override protected def rawChildren: CssSelResult[Dom] =
-    dom.children()
+    rawChildren("*")
 
   override protected def rawChildren(sel: String): CssSelResult[Dom] =
-    dom.children(sel)
+    dom.locator("css=>" + sel).all().asScala.toVector
 
-  override protected def _parent: F[Dom] =
-    F.option(dom.parent(), enrichErr("Element doesn't have a parent."))
+  override protected def _parent: F[Dom] = {
+    val p = dom.locator("xpath=..")
+    F.option(Option.unless(p.count() == 0)(p), enrichErr("Element doesn't have a parent."))
+  }
 
   override def matches(sel: String): F[Boolean] =
-    F.attempt(dom.matches(sel))
+    F.attempt(dom.evaluate("(el, sel) => el.matches(sel)", sel).asInstanceOf[Boolean])
 
   override def getAttribute(name: String): Option[String] =
-    Option(dom.locator.getAttribute(name))
+    Option(dom.getAttribute(name))
 
   override protected[domzipper] def _outerHTML =
-    dom.outerHTML()
+    dom.evaluate("el => el.outerHTML").asInstanceOf[String]
 
   override protected[domzipper] def _innerHTML =
-    dom.locator.innerHTML()
+    dom.innerHTML()
 
   override def innerText: String =
-    dom.locator.innerText()
+    dom.innerText()
 
   override def value: F[String] =
-    Option(dom.locator.getAttribute("value")) orFail enrichErr(s".value failed on <${dom.tagName()}>.")
+    Option(dom.getAttribute("value")) orFail enrichErr(s".value failed on <$tagName>.")
 
   override def checked: F[Boolean] =
-    F pass dom.locator.isChecked()
+    F pass dom.isChecked()
 
   override def disabled: F[Boolean] =
-    F pass dom.locator.isDisabled()
+    F pass dom.isDisabled()
 
   override def classes: Set[String] =
-    dom.classNames().toSet
+    dom.getAttribute("class") match {
+      case null => Set.empty
+      case s    => DomZipperPlaywrightF.whitespaceRegex.split(s).filter(_.nonEmpty).toSet
+    }
 
   override def tagName =
-    dom.tagName()
+    dom.evaluate("el => el.tagName").asInstanceOf[String]
 }
