@@ -126,5 +126,5 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
   override def readOnly: F[Boolean] =
     Option(dom.evaluate("el => el.readOnly == null ? null : el.readOnly"))
       .map(_.asInstanceOf[Boolean])
-      .orFail(enrichErr(s".value failed on <$tagName>."))
+      .orFail(enrichErr(s".readOnly failed on <$tagName>."))
 }
