@@ -71,6 +71,7 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
        => true
@@ -134,6 +135,9 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
 
   override def value: F[String] =
     dynamicMethod[Any](_.value).map(_.toString) orFail enrichErr(s".value failed on $dom.")
+
+  override def readOnly: F[Boolean] =
+    dynamicMethod[Boolean](_.readOnly) orFail enrichErr(s".readOnly failed on $dom.")
 
   /** Cast DOM to [[js.Dynamic]] and invoke a method expected to return `B` if successful. */
   def dynamicMethod[B](f: js.Dynamic => Any): Option[B] = {

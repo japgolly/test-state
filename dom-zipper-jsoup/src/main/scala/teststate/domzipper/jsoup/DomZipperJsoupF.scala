@@ -77,6 +77,7 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
        => false
@@ -115,14 +116,14 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
     dom.innerText
 
   override def value: F[String] =
-    dom.getTagName.toLowerCase match {
-      case "textarea" =>
+    dom.getTagName.toUpperCase match {
+      case "TEXTAREA" =>
         F.pass(dom.underlying.text())
-      case "input" | "button" =>
+      case "INPUT" | "BUTTON" =>
         F.pass(dom.attr("value").getOrElse(""))
-      case "option" =>
+      case "OPTION" =>
         F.pass(dom.attr("value").getOrElse(dom.innerText))
-      case "select" =>
+      case "SELECT" =>
         F.map(selectedOption)(col =>
           col.headOption.fold("")(o => o.getAttribute("value").getOrElse(o.innerText)))
       case _ =>
@@ -140,4 +141,11 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
 
   override def tagName =
     dom.getTagName
+
+  override def readOnly: F[Boolean] =
+    dom.getTagName.toUpperCase match {
+      case "INPUT" | "TEXTAREA" => F pass dom.attr("readonly").nonEmpty
+      case tag                  => F fail enrichErr(s".readOnly failed on <$tag>.")
+    }
+
 }

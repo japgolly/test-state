@@ -92,6 +92,7 @@ def innerText: String
 def matches(css: String): F[Boolean]
 def needAttribute(name: String): F[String]
 def outerHTML: String
+def readOnly: F[Boolean]
 def selectedOption: F[DomCollection[Option]]
 def selectedOptionText: F[Option[String]]
 def tagName: String

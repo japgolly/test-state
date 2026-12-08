@@ -203,6 +203,12 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
     fast.exists(sel)
 
   override def enrichErr(msg: String) = fast.enrichErr(msg)
+
+  override def readOnly =
+    if (fast.isCapable(DomZipper.Capability.ReadOnly))
+      fast.readOnly
+    else
+      F.flatMap(slow())(_.readOnly)
 }
 
 // =====================================================================================================================

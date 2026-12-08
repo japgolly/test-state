@@ -275,6 +275,13 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
    */
   def findChild(sel: String, f: Self[F, A] => Boolean): F[Option[Self[F, A]]] =
     children0n(sel).filter(f).collect01.zippers
+
+  /**
+   * Checks the DOM's readOnly property. Fails if the DOM type doesn't support it.
+   *
+   * @since 3.3.0
+   */
+  def readOnly: F[Boolean]
 }
 
 // =====================================================================================================================
@@ -508,6 +515,9 @@ object DomZipper {
     /** The capability to check whether the element is disabled. */
     case object Disabled extends Capability
 
+    /** The capability to check whether a field's readOnly property. */
+    case object ReadOnly extends Capability
+
     /** The capability to check whether a select's option is selected. */
     case object Selected extends Capability
 
@@ -515,6 +525,6 @@ object DomZipper {
     case object Value extends Capability
 
     val all: List[Capability] =
-      Checked :: Disabled :: Selected :: Value :: Nil
+      Checked :: Disabled :: ReadOnly :: Selected :: Value :: Nil
   }
 }

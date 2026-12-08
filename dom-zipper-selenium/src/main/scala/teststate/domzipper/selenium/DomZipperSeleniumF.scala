@@ -72,6 +72,7 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
        => true
@@ -144,4 +145,9 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
 
   override def value: F[String] =
     Option(dom().getDomProperty("value")) orFail enrichErr(s".value failed on <${dom().getTagName}>.")
+
+  override def readOnly: F[Boolean] =
+    Option(dom().getDomProperty("readOnly"))
+      .map(java.lang.Boolean.parseBoolean)
+      .orFail(enrichErr(s".readOnly failed on <${dom().getTagName}>."))
 }

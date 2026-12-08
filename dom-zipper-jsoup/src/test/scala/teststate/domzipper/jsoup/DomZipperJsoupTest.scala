@@ -90,6 +90,7 @@ object DomZipperJsoupTest extends TestSuite {
     override def value: F[String] = F pass dom.underlying.`val`()
     override def checked: F[Boolean] = F pass dom.isSelected
     override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
+    override def readOnly: F[Boolean] = F pass dom.attr("readonly").nonEmpty
     override def classes: Set[String] = dom.classNames
     override def tagName = dom.getTagName
   }
@@ -870,6 +871,37 @@ object DomZipperJsoupTest extends TestSuite {
       assertEq(z("#e2").enabled, true)
       assertEq(z("#d2").disabled, true)
       assertEq(z("#d2").enabled, false)
+    }
+
+    "readOnly" - {
+      val z = DomZipperJsoup.parseBody(
+        """<form>
+          |  <input id="e1" type="text">
+          |  <input id="r1" type="text" readonly>
+          |  <input id="r2" type="text" readonly="readonly">
+          |  <textarea id="t1">hello</textarea>
+          |  <textarea id="t2" readonly>fixed</textarea>
+          |  <select id="s1"><option>a</option></select>
+          |  <button id="b1">Go</button>
+          |  <div id="d1">text</div>
+          |</form>""".stripMargin)
+      assertEq(z("#e1").readOnly, false)
+      assertEq(z("#r1").readOnly, true)
+      assertEq(z("#r2").readOnly, true)
+      assertEq(z("#t1").readOnly, false)
+      assertEq(z("#t2").readOnly, true)
+      assert(z("form").failToOption.readOnly.isEmpty)
+      assert(z("#s1").failToOption.readOnly.isEmpty)
+      assert(z("#b1").failToOption.readOnly.isEmpty)
+      assert(z("#d1").failToOption.readOnly.isEmpty)
+      val Left(err) = z("#d1").failToEither.readOnly
+      assertContains(err, "DESC:")
+      assertContains(err, "HTML:")
+      intercept[DomZipperException] {
+        z("#d1").readOnly
+        ()
+      }
+      ()
     }
 
     "predicateQueries" - {
