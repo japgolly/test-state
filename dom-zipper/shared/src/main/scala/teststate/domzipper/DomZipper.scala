@@ -282,6 +282,26 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
    * @since 3.3.0
    */
   def readOnly: F[Boolean]
+
+  /**
+   * Traverses the element and its parents (heading toward the document root) until it finds a node that matches the
+   * specified CSS selector.
+   *
+   * @return an error unless a match is found
+   * @since 3.3.0
+   */
+  def ancestor(sel: String): F[Self[F, A]]
+
+  /**
+   * Traverses the element and its parents (heading toward the document root) until it finds a node that matches the
+   * specified CSS selector.
+   *
+   * @return an error unless a match is found
+   * @since 3.3.0
+   */
+  @deprecated("Use .ancestor", "3.3.0")
+  final def closest(sel: String): F[Self[F, A]] =
+    ancestor(sel)
 }
 
 // =====================================================================================================================

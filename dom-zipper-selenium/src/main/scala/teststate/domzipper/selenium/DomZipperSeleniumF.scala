@@ -150,4 +150,8 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
     Option(dom().getDomProperty("readOnly"))
       .map(java.lang.Boolean.parseBoolean)
       .orFail(enrichErr(s".readOnly failed on <${dom().getTagName}>."))
+
+  override protected def _ancestor(sel: String): Option[Dom] =
+    Option(driver.executeJsOrThrow("return arguments[0].closest(arguments[1])", dom(), sel).asInstanceOf[WebElement])
+      .map(e => () => e)
 }

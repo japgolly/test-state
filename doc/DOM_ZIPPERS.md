@@ -76,6 +76,7 @@ val usernameField = loginForm.child("input", 1 of 2)
 ### Inspection
 
 ```scala
+def ancestor(sel: String): F[DomZipper]
 def checked: F[Boolean]
 def classes: Set[String]
 def count(sel: String): Int

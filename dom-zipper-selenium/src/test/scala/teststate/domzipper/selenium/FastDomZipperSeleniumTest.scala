@@ -247,6 +247,50 @@ object FastDomZipperSeleniumTest extends TestSuite {
       ()
     }
 
+    "ancestor" - {
+      def eh = $("form").child("div", 3 of 3)("h3")
+
+      "self" - {
+        assertEq(name.ancestor("input").outerHTML, nameInputHtml)
+        assertEq(name.ancestor("#name").outerHTML, nameInputHtml)
+      }
+      "parent" - assertEq(name.ancestor("div").classes, Set("name"))
+      "nearest" - {
+        val innerDiv = eh.ancestor("div")
+        assertEq(innerDiv.outerHTML, "<div><h3>EH?</h3></div>")
+        assertEq(htmlScrub.run(innerDiv.dom().getAttribute("outerHTML")), "<div><h3>EH?</h3></div>")
+      }
+      "distant" - {
+        assertEq(eh.ancestor("form").tagName.toLowerCase, "form")
+        assertEq(eh.ancestor("body").tagName.toLowerCase, "body")
+      }
+      "comma" - {
+        assertEq(name.ancestor("form, div.name").tagName.toLowerCase, "div")
+        assertEq(eh.ancestor("form, section").tagName.toLowerCase, "form")
+      }
+      "chaining" - {
+        val formFromName = name.ancestor("form")
+        assertEq(formFromName("#music").getAttribute("value"), Some("music"))
+        assertEq(formFromName("input[type=checkbox]", 1 of 2).checked, true)
+        assertEq(formFromName("select", 1 of 2).selectedOptionText, Some("Saab"))
+      }
+      "notFound" - {
+        assert(name.failToOption.ancestor("section").isEmpty)
+        val Left(err) = name.failToEither.ancestor("section")
+        assertContains(err, "DESC:")
+        assertContains(err, "HTML:")
+        intercept[DomZipperException] {
+          name.ancestor("section")
+          ()
+        }
+        ()
+      }
+      "invalidSelector" - {
+        assert(name.failToOption.ancestor("div >").isEmpty)
+        assert(name.failToEither.ancestor("div >").isLeft)
+      }
+    }
+
     "valueControls" - {
       assertEq($("#no-val-attr").value, "")
       assertEq($("#notes").value, "hello")

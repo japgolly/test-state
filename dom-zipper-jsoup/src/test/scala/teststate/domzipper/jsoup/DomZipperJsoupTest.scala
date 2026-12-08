@@ -91,6 +91,8 @@ object DomZipperJsoupTest extends TestSuite {
     override def checked: F[Boolean] = F pass dom.isSelected
     override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
     override def readOnly: F[Boolean] = F pass dom.attr("readonly").nonEmpty
+    override protected def _ancestor(sel: String): Option[JsoupElement] =
+      Option(dom.underlying.closest(sel)).map(JsoupElement.apply)
     override def classes: Set[String] = dom.classNames
     override def tagName = dom.getTagName
   }
@@ -902,6 +904,41 @@ object DomZipperJsoupTest extends TestSuite {
         ()
       }
       ()
+    }
+
+    "ancestor" - {
+      def eh = $("form").child("div", 3 of 3)("h3")
+
+      "self" - {
+        assertEq(name.ancestor("input").outerHTML, nameInputHtml)
+        assertEq(name.ancestor("#name").outerHTML, nameInputHtml)
+      }
+      "parent" - assertEq(name.ancestor("div").classes, Set("name"))
+      "nearest" - assertEq(eh.ancestor("div").outerHTML, "<div><h3>EH?</h3></div>")
+      "distant" - {
+        assertEq(eh.ancestor("form").tagName.toLowerCase, "form")
+        assertEq(eh.ancestor("body").tagName.toLowerCase, "body")
+      }
+      "comma" - {
+        assertEq(name.ancestor("form, div.name").tagName.toLowerCase, "div")
+        assertEq(eh.ancestor("form, section").tagName.toLowerCase, "form")
+      }
+      "chaining" - assertEq(name.ancestor("form")("#music").getAttribute("value"), Some("music"))
+      "notFound" - {
+        assert(name.failToOption.ancestor("section").isEmpty)
+        val Left(err) = name.failToEither.ancestor("section")
+        assertContains(err, "DESC:")
+        assertContains(err, "HTML:")
+        intercept[DomZipperException] {
+          name.ancestor("section")
+          ()
+        }
+        ()
+      }
+      "invalidSelector" - {
+        assert(name.failToOption.ancestor("div >").isEmpty)
+        assert(name.failToEither.ancestor("div >").isLeft)
+      }
     }
 
     "predicateQueries" - {

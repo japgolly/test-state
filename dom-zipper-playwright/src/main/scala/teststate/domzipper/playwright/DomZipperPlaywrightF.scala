@@ -127,4 +127,9 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
     Option(dom.evaluate("el => el.readOnly == null ? null : el.readOnly"))
       .map(_.asInstanceOf[Boolean])
       .orFail(enrichErr(s".readOnly failed on <$tagName>."))
+
+  override protected def _ancestor(sel: String): Option[Dom] = {
+    val matches = dom.locator("xpath=ancestor-or-self::*").and(dom.page().locator("css=" + sel))
+    Option.unless(matches.count() == 0)(matches.last())
+  }
 }

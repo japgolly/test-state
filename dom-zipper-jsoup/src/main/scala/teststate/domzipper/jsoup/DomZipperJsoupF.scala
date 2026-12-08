@@ -148,4 +148,6 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
       case tag                  => F fail enrichErr(s".readOnly failed on <$tag>.")
     }
 
+  override protected def _ancestor(sel: String): Option[Dom] =
+    Option(dom.underlying.closest(sel)).map(JsoupElement.apply)
 }

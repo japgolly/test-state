@@ -139,6 +139,9 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   override def readOnly: F[Boolean] =
     dynamicMethod[Boolean](_.readOnly) orFail enrichErr(s".readOnly failed on $dom.")
 
+  override protected def _ancestor(sel: String): Option[Dom] =
+    Option(dom.closest(sel))
+
   /** Cast DOM to [[js.Dynamic]] and invoke a method expected to return `B` if successful. */
   def dynamicMethod[B](f: js.Dynamic => Any): Option[B] = {
     val raw = f(dom.asInstanceOf[js.Dynamic])
