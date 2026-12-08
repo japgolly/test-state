@@ -70,6 +70,7 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
 
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
+       | DomZipper.Capability.Disabled
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
        => true
@@ -109,7 +110,7 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   }
 
   override def matches(css: String): F[Boolean] =
-    F pass dom.matches(css)
+    F.attempt(dom.matches(css))
 
   override def getAttribute(name: String): Option[String] =
     Option(dom.attributes.getNamedItem(name)).map(_.value)
@@ -132,9 +133,9 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   }
 
   override def value: F[String] =
-    dynamicMethod[String](_.value).map(_.toString) orFail enrichErr(s".value failed on $dom.")
+    dynamicMethod[Any](_.value).map(_.toString) orFail enrichErr(s".value failed on $dom.")
 
-  /** Cast DOM to [[js.Dynamic]] and invoke a method expected to return `A` if successful. */
+  /** Cast DOM to [[js.Dynamic]] and invoke a method expected to return `B` if successful. */
   def dynamicMethod[B](f: js.Dynamic => Any): Option[B] = {
     val raw = f(dom.asInstanceOf[js.Dynamic])
     if (raw == null || js.isUndefined(raw)) None else Some(raw.asInstanceOf[B])

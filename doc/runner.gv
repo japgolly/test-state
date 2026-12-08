@@ -47,5 +47,5 @@ testR -> run [label=".run()"]
 
 test -> test [label=".withRetryPolicy"]
 testS -> testS [label=".withRetryPolicy"]
-testR -> testR [label=".withRetryPolicy\l.withCallbacks\l"]
+testR -> testR [label=".withRetryPolicy\l.withCallbacks\l.withLogging\l"]
 }

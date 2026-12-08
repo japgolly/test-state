@@ -340,6 +340,34 @@ final case class RunnableTest[F[_], R, O, S, E](test        : Test[F, R, O, S, E
   def withCallbacks(c: Callbacks[F, R, O, S, E]): RunnableTest[F, R, O, S, E] =
     copy(callbacks = Some(callbacks.fold(c)(_ ++ c)))
 
+  /** Logs observations and actions (and their durations) live as they occur.
+    *
+    * @since 3.3.0
+    */
+  def withLogging(implicit F: ExecutionModel[F]): RunnableTest[F, R, O, S, E] =
+    withLogging()
+
+  /** Logs observations and actions (and their durations) live as they occur.
+    *
+    * @since 3.3.0
+    */
+  def withLogging(colour  : Boolean        = true,
+                  logObs  : Boolean        = false,
+                  logState: Boolean        = true,
+                  println : String => Unit = System.out.println(_))
+                  (implicit F: ExecutionModel[F]): RunnableTest[F, R, O, S, E] = {
+    implicit val eh = test.attempt
+    copy(test = test.copy(observer = test.observer.logAfter(
+      colour  = colour,
+      logObs  = logObs,
+      println = println)))
+    .withCallbacks(new Callbacks.Dsl[F, R, O, S, E].aroundActions.logAfter(
+      colour   = colour,
+      logObs   = logObs,
+      logState = logState,
+      println  = println))
+  }
+
   def run(): F[Report[E]] = {
     // Suspend refFnFn() inside F so lazy/repeatable effects get a fresh ref per execution (e.g. withLazyRef)
     val em = test.executionModel

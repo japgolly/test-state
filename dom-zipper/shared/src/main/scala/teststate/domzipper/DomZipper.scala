@@ -1,7 +1,7 @@
 package teststate.domzipper
 
 import teststate.domzipper.DomZipper._
-import teststate.domzipper.ErrorHandler.ErrorHandlerResultOps
+import teststate.domzipper.ErrorHandler.{ErrorHandlerResultOps, Id}
 
 trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
 
@@ -19,6 +19,12 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
 
   final def scrubHtml(f: String => String): Self[F, A] =
     scrubHtml(HtmlScrub(f))
+
+  def failBy[G[_]](g: ErrorHandler[G]): Self[G, A]
+
+  final def failToOption: Self[Option           , A] = failBy(ErrorHandler.ReturnOption)
+  final def failToEither: Self[Either[String, *], A] = failBy(ErrorHandler.ReturnEither)
+  final def throwErrors : Self[Id               , A] = failBy(ErrorHandler.Throw)
 
   def isCapable(c: DomZipper.Capability): Boolean
 
@@ -184,7 +190,7 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
     collect0n(sel).nonEmpty
 
   def exists(sel: String, suchThat: Self[F, A] => Boolean): Boolean =
-    collect0n(sel).filter(suchThat).nonEmpty
+    collect0n(sel).rawResults.exists(suchThat)
 
   def findSelfOrChildWithAttribute(attr: String): F[Option[Self[F, A]]] =
     getAttribute(attr) match {
@@ -192,26 +198,34 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
       case Some(_) => F pass Some(self)
     }
 
+  private[domzipper] def selectHasDefaultOption: Boolean =
+    getAttribute("multiple").isEmpty &&
+      getAttribute("size").forall(_.trim.toIntOption.forall(_ <= 1))
+
   /** The currently selected option in a &lt;select&gt; dropdown. */
   def selectedOption: F[DomCollection[Self, F, Option, Dom, A]] =
     tagName.toUpperCase match {
       case "SELECT" =>
-        val c = collect01("option[selected]")
-        val c2 =
-          if (c.isEmpty && getAttribute("multiple").isEmpty) {
-            val all = collect0n("option")
-            if (all.isEmpty)
+        if (isCapable(DomZipper.Capability.Selected))
+          F pass collect01("option:checked")
+        else {
+          val c = collect01("option[selected]")
+          val c2 =
+            if (c.isEmpty && selectHasDefaultOption) {
+              val all = collect0n("option:not([disabled])")
+              if (all.isEmpty)
+                c
+              else
+                new DomCollection[Self, F, Option, Dom, A](
+                  all.enrichErr,
+                  all.rawResults.take(1),
+                  None,
+                  F.C01
+                )
+            } else
               c
-            else
-              new DomCollection[Self, F, Option, Dom, A](
-                all.enrichErr,
-                all.rawResults.take(1),
-                None,
-                F.C01
-              )
-          } else
-            c
-        F pass c2
+          F pass c2
+        }
       case x =>
         F fail enrichErr(s"<$x> is not a <SELECT>")
     }
@@ -279,7 +293,6 @@ object DomZipper {
       case (None, None) => "?"
     }
 
-  // TODO Stop using sel, use something free
   final case class Layer[A](name: String, sel: String, dom: A) {
     def display: String =
       displayNameAndSel(name, sel)
@@ -288,7 +301,7 @@ object DomZipper {
   /** A CSS selector that finds any currently editable DOM. */
   val EditableSel: String =
     List("input", "textarea", "select")
-      .map(_ + ":not(:disabled)") // :not(:read-only) | Firefox errors out when :read-only is used
+      .map(_ + ":not([disabled])") // :not(:read-only) | Firefox errors out when :read-only is used
       .mkString(",")
 
   // ===================================================================================================================
@@ -335,13 +348,7 @@ object DomZipper {
         F.flatMap(validateRaw)(_ => C(enrichErr, result))
 
     def map[B](f: Z[F, A] => B): F[C[B]] =
-      if (filterFn.isEmpty)
-        prevCheck match {
-          case None    => C(enrichErr, rawResults.map(f))
-          case Some(p) => F.flatMap(p())(_ => C(enrichErr, rawResults.map(f)))
-        }
-      else
-        F.flatMap(validateRaw)(_ => C(enrichErr, result.map(f)))
+      F.map(zippers)(C.map(_)(f))
 
     @deprecated("Use .map", "2.2.0")
     def mapZippers[B](f: Z[F, A] => B): F[C[B]] =
@@ -438,7 +445,6 @@ object DomZipper {
       def apply[A](enrichErr: String => String, es: CssSelResult[A]): F[C[A]]
       def map[A, B](c: C[A])(f: A => B): C[B]
       def traverse[A, B](c: C[A])(f: A => F[B]): F[C[B]]
-      def get[A](as: C[A], idx: Int): A
     }
 
     final class Container01[F[_]](implicit F: ErrorHandler[F]) extends Container[F, Option] {
@@ -455,8 +461,6 @@ object DomZipper {
           case Some(a) => F.map(f(a))(Some(_))
           case None    => F pass None
         }
-      override def get[A](as: Option[A], idx: Int): A =
-        as.get
     }
 
     final class Container0N[F[_]](implicit F: ErrorHandler[F]) extends Container[F, Vector] {
@@ -466,8 +470,6 @@ object DomZipper {
         c map f
       override def traverse[A, B](c: Vector[A])(f: A => F[B]): F[Vector[B]] =
         vectorTraverse(c)(f)
-      override def get[A](as: Vector[A], idx: Int): A =
-        as(idx)
     }
 
     final class Container1N[F[_]](implicit F: ErrorHandler[F]) extends Container[F, Vector] {
@@ -480,8 +482,6 @@ object DomZipper {
         c map f
       override def traverse[A, B](c: Vector[A])(f: A => F[B]): F[Vector[B]] =
         vectorTraverse(c)(f)
-      override def get[A](as: Vector[A], idx: Int): A =
-        as(idx)
     }
 
     private def vectorTraverse[F[_], A, B](c: Vector[A])(f: A => F[B])(implicit F: ErrorHandler[F]): F[Vector[B]] =

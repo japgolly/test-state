@@ -151,10 +151,13 @@ object CollectionAssertions {
   sealed abstract class ContainsAll {
     def name(subject: => String, queryNames: => String): Name
     def apply[A: UnivEq, B](source: IterableOnce[A], query: Set[B])(implicit ev: B <:< A, sb: Display[B]): Option[ContainsAll.Failure[B]]
-    protected final def missing[A: UnivEq, B](source: IterableOnce[A], query: Set[B])(implicit ev: B <:< A) = {
-      val as = UnivEq.toSet(source)
-      query.iterator.filterNot(as contains _)
-    }
+    protected final def missing[A: UnivEq, B](source: IterableOnce[A], query: Set[B])(implicit ev: B <:< A): Iterator[B] =
+      if (query.isEmpty)
+        Iterator.empty
+      else {
+        val as = UnivEq.toSet(source)
+        query.iterator.filterNot(as contains _)
+      }
   }
 
   object ContainsAll {
@@ -212,7 +215,7 @@ object CollectionAssertions {
       s"$subject should contain some $queryNames."
 
     def apply[A, B](source: IterableOnce[A], query: Set[B])(implicit ev: A <:< B, sb: Display[B]): Option[ContainsAny.FoundNone.type] =
-      if (source.iterator.exists(query contains _))
+      if (query.nonEmpty && source.iterator.exists(query contains _))
         None
       else
         Some(ContainsAny.FoundNone)
@@ -223,16 +226,19 @@ object CollectionAssertions {
     def name(subject: => String, queryNames: => String): Name =
       s"$subject shouldn't contain any $queryNames."
 
-    def apply[A, B](source: IterableOnce[A], blacklist: Set[B])(implicit ev: A <:< B, sb: Display[B]): Option[ContainsAny.FoundSome[B]] = {
-      var bad = Vector.empty[B]
-      for (a <- source.iterator)
-        if (blacklist contains a)
-          bad :+= a.asInstanceOf[B]
-      if (bad.isEmpty)
+    def apply[A, B](source: IterableOnce[A], blacklist: Set[B])(implicit ev: A <:< B, sb: Display[B]): Option[ContainsAny.FoundSome[B]] =
+      if (blacklist.isEmpty)
         None
-      else
-        Some(ContainsAny.FoundSome(bad))
-    }
+      else {
+        var bad = Vector.empty[B]
+        for (a <- source.iterator)
+          if (blacklist contains a)
+            bad :+= ev(a)
+        if (bad.isEmpty)
+          None
+        else
+          Some(ContainsAny.FoundSome(bad))
+      }
   }
 
   object ContainsAny {
@@ -256,10 +262,6 @@ object CollectionAssertions {
   sealed abstract class ContainsOnly {
     def name(subject: => String, whitelistNames: => String): Name
     def apply[A: UnivEq, B](source: IterableOnce[A], whitelist: Set[B])(implicit ev: A <:< B, sa: Display[A]): Option[ContainsOnly.Failure[A]]
-    protected final def missing[A: UnivEq, B](source: IterableOnce[A], whitelist: Set[B])(implicit ev: B <:< A) = {
-      val as = UnivEq.toSet(source)
-      whitelist.iterator.filterNot(as contains _)
-    }
   }
 
   object ContainsOnly {
@@ -409,22 +411,36 @@ object CollectionAssertions {
       if (positive) Pos else Neg
 
     object Pos extends EqualIncludingOrder {
-      override def apply[A](source: IterableOnce[A], expect: IterableOnce[A])(implicit eq: Equal[A], s: Display[A]) = {
-        val a = source.iterator.toVector
-        val e = expect.iterator.toVector
-        if (a.corresponds(e)(eq.equal))
-          None
-        else
-          Some(Mismatch(a, e))
-      }
+      override def apply[A](source: IterableOnce[A], expect: IterableOnce[A])(implicit eq: Equal[A], s: Display[A]) =
+        (source, expect) match {
+          case (sa: scala.collection.Iterable[A], ea: scala.collection.Iterable[A]) =>
+            val sk = sa.knownSize
+            val ek = ea.knownSize
+            if ((sk >= 0 && ek >= 0 && sk != ek) || !sa.iterator.corresponds(ea.iterator)(eq.equal))
+              Some(Mismatch(Vector.from(sa), Vector.from(ea)))
+            else
+              None
+          case _ =>
+            val a = Vector.from(source)
+            val e = Vector.from(expect)
+            if (a.corresponds(e)(eq.equal))
+              None
+            else
+              Some(Mismatch(a, e))
+        }
     }
 
     object Neg extends EqualIncludingOrder {
-      override def apply[A](source: IterableOnce[A], expect: IterableOnce[A])(implicit eq: Equal[A], s: Display[A]) =
-        if (source.iterator.corresponds(expect.iterator)(eq.equal))
+      override def apply[A](source: IterableOnce[A], expect: IterableOnce[A])(implicit eq: Equal[A], s: Display[A]) = {
+        val sk = source.knownSize
+        val ek = expect.knownSize
+        if (sk >= 0 && ek >= 0 && sk != ek)
+          None
+        else if (source.iterator.corresponds(expect.iterator)(eq.equal))
           Some(Matched)
         else
           None
+      }
     }
 
     sealed trait Failure[+A] extends HasErrorString with Product with Serializable
@@ -437,7 +453,7 @@ object CollectionAssertions {
     }
 
     case object Matched extends Failure[Nothing] {
-      override def errorString = "Set members match."
+      override def errorString = "Elements match."
     }
   }
 

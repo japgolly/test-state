@@ -133,7 +133,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
   def point(name: AssertionName)(test: OS => Option[E]): Points =
     sack1(Point(name, Tri failedOption test(_)))
 
-  def around[A](name: AroundName)(before: OS => A)(test: (OS, A) => Option[E]): Arounds =
+  def around[A](name: AroundName)(before: OS => A)(test: (A, OS) => Option[E]): Arounds =
     sack1(Around.Delta(Around.DeltaA(name, os => Passed(before(os)), test)))
 
   def test(name: AssertionName)(testFn: OS => Boolean)(implicit ev: String =:= E): Points =
@@ -146,7 +146,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
     testAround(name, strErrorFn2)(testFn)
 
   def testAround(name: AroundName, error: (OS, OS) => E)(testFn: (OS, OS) => Boolean): Arounds =
-    around(name)(identity)((after, before) => if (testFn(before, after)) None else Some(error(before, after)))
+    around(name)(identity)((before, after) => if (testFn(before, after)) None else Some(error(before, after)))
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -166,7 +166,10 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
     Sack.CoProduct(name, f)
 
   private def chooseAttempt[A, B](name: NameFn[A], f: A => E Or SackE[A, B, E]): SackE[A, B, E] =
-    Sack.CoProduct(name, f(_).recover(e => sackE(NamedError(name(None), Failure NoCause e))))
+    Sack.CoProduct(name, a => f(a).recover { e =>
+      val n = try Name.now(name(Some(a)).value) catch { case _: Throwable => Name(name(None).value) }
+      sackE(NamedError(n, Failure NoCause e))
+    })
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -175,7 +178,11 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
 
   final class ActionB(actionName: ActionName) {
     def apply[U](f: ROS => F[U]): Actions =
-      attempt(f.andThen(EM.map(_)(_ => None)))
+      full { i =>
+        val nextS: E Or S = Right(i.state)
+        val next: E Or (O => E Or S) = Right(_ => nextS)
+        EM.map(f(i))(_ => next)
+      }
 
     def attempt(f: ROS => F[Option[E]]): Actions =
       full { i =>
@@ -184,12 +191,15 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       }
 
     def update(f: ROS => F[S]): Actions =
-      updateBy(i => EM.map(f(i))(Function.const))
+      full(i => EM.map(f(i)) { s =>
+        val nextS: E Or S = Right(s)
+        Right((_: O) => nextS): E Or (O => E Or S)
+      })
 
     def updateBy(f: ROS => F[O => S]): Actions =
       full(i => EM.map(f(i))(os => Right(os.andThen(Right(_)))))
 
-    def full[U](f: ROS => F[E Or (O => E Or S)]): Actions = {
+    def full(f: ROS => F[E Or (O => E Or S)]): Actions = {
       val a1 = Action.Single[F, R, O, S, E](i => Some(() => f(i)))
       val a2 = actionMod(a1)
       Action.liftInner(a2)(actionName)
@@ -261,7 +271,10 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       test(desc, strErrorFn)(testFn)
 
     def test(desc: String => String, error: A => E)(testFn: A => Boolean): Points =
-      Dsl.this.test(desc(focusName), error compose focusFn)(testFn compose focusFn)
+      point(Name(desc(focusName))) { os =>
+        val a = focusFn(os)
+        if (testFn(a)) None else Some(error(a))
+      }
 
     def testAround(descSuffix: String)(testFn: (A, A) => Boolean)(implicit ev: String =:= E): Arounds =
       testAround(suffix(descSuffix))(testFn)
@@ -273,7 +286,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       testAround(desc, strErrorFn2)(testFn)
 
     def testAround(desc: String => String, error: (A, A) => E)(testFn: (A, A) => Boolean): Arounds =
-      around(desc(focusName))(focusFn)((os, a1) => {
+      around(Name(desc(focusName)))(focusFn)((a1, os) => {
         val a2 = focusFn(os)
         if (testFn(a1, a2)) None else Some(error(a1, a2))
       })
@@ -320,7 +333,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
         equalBy(before).before & equalBy(after).after
 
       private def mkAround(name: AroundName, f: (A, A) => Option[E]) =
-        around(name)(focusFn)((os, a) => f(a, focusFn(os)))
+        around(name)(focusFn)((a, os) => f(a, focusFn(os)))
 
       def changeTo(expect: A => A)(implicit e: Equal[A], f: DisplayFailure[A, E]): Arounds =
         mkAround(
@@ -328,8 +341,14 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
           (a1, a2) => f.expectMaybeEqual(positive, ex = expect(a1), actual = a2))
 
       def change(implicit e: Equal[A], f: DisplayFailure[A, E]): Arounds =
-        not.changeTo(identity)
-          .rename(NameUtils.subjectShouldVerb(focusName, positive, "change"))
+        mkAround(
+          NameUtils.subjectShouldVerb(focusName, positive, "change"),
+          (a1, a2) =>
+            if (positive)
+              f.expectToChange(from = a1, actual = a2)
+            else
+              f.expectNoChange(from = a1, actual = a2)
+        )
 
       def noChange(implicit e: Equal[A], f: DisplayFailure[A, E]): Arounds =
         not.change
@@ -341,7 +360,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
             if (positive)
               f.expectChange(from = a1, expected = expect(a1), actual = a2)(s, e)
             else
-              f.expectNotEqual(unexpected = expect(a1), actual = a2)(s, e)
+              f.expectNotChange(from = a1, unexpected = expect(a1), actual = a2)(s, e)
         )
 
       def increaseBy(a: A)(implicit n: Numeric[A], q: Equal[A], f: DisplayFailure[A, E], s: Display[A]): Arounds =
@@ -398,8 +417,8 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
     def assert: AssertOps =
       new AssertOps(true)
 
-    @inline def assert(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-      assert.equal(expect)(eq, f)
+    @inline def assert(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
+      assert.equal(expect)(eq, f, s)
 
     final class AssertOps(positive: Boolean) {
       def not = new AssertOps(!positive)
@@ -415,11 +434,11 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
       def defined(implicit eq: Equal[Boolean], f: DisplayFailure[Boolean, E]): Points =
         isDefined.assert(positive)
 
-      def equal(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-        value.assertB(positive).equal(expect)
+      def equal(expect: Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
+        value(s).assertB(positive).equal(expect)
 
-      def equalBy(expect: OS => Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E]): Points =
-        value.assertB(positive).equalBy(expect)
+      def equalBy(expect: OS => Option[A])(implicit eq: Equal[Option[A]], f: DisplayFailure[Option[A], E], s: Display[Option[A]]): Points =
+        value(s).assertB(positive).equalBy(expect)
 
       @deprecated("Use .some", "2.5.0")
       def contains[B >: A](query: B)(implicit sa: Display[B], ea: Equal[B], ev: Contains.Failure[B] => E): Points =
@@ -473,7 +492,10 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
     def valueBy[B](f: C[A] => B)(implicit s: Display[B]) =
       new FocusValue[B](focusName, f compose focusFn)
 
-    def size = valueBy(_.iterator.size).rename(focusName + " size")
+    def size = valueBy { c =>
+      val ks = c.knownSize
+      if (ks >= 0) ks else c.iterator.size
+    }.rename(focusName + " size")
 
     def assertB(positive: Boolean): AssertOps =
       new AssertOps(positive)
@@ -579,7 +601,7 @@ final class Dsl[F[_], R, O, S, E](actionMod: Action.Single[F, R, O, S, E] => Act
         around(
           NameFn(NameUtils.collChangeFn(focusName, positive, "change", del, add)))(
           os => focusFn(os).iterator.toVector)(
-          (os, b) =>
+          (b, os) =>
             d(ElemChanges.Args(
               before    = b,
               after     = focusFn(os),

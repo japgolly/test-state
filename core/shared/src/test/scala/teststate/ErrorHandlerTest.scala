@@ -62,9 +62,11 @@ object ErrorHandlerTest extends TestSuite {
       "modTakeFrames" - {
         val eh = ErrorHandler.toStringWithStackTrace(_.take(2))
         val s = eh.toE(err)
+        assert(!s.contains('\r'))
         val lines = s.split('\n').toList
         assertEq(lines.size, 3)
         assertEq(lines.head, "java.lang.RuntimeException: test error")
+        assertEq(lines(1).takeWhile(_.isWhitespace), lines(2).takeWhile(_.isWhitespace))
         assert(lines(1).trim.startsWith("at "))
         assert(lines(2).trim.startsWith("at "))
       }

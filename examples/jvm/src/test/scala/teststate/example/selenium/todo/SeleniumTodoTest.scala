@@ -21,10 +21,13 @@ object SeleniumTodoTest extends TestSuite {
         .withInitialState(State(0, 0))
         .withObserver(observer)
         .withRef(driver)
-        .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
+        .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(20 millis, 10 seconds))
+        .withLogging
         .run()
-    } finally
+    } finally {
       driver.quit()
+      println()
+    }
   }
 
   override def tests = Tests {

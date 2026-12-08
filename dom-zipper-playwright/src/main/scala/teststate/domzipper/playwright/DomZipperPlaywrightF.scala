@@ -81,7 +81,7 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
     F.option(dom.parent(), enrichErr("Element doesn't have a parent."))
 
   override def matches(sel: String): F[Boolean] =
-    F pass dom.matches(sel)
+    F.attempt(dom.matches(sel))
 
   override def getAttribute(name: String): Option[String] =
     Option(dom.locator.getAttribute(name))

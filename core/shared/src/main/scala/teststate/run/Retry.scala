@@ -32,36 +32,40 @@ object Retry {
                        (implicit EM: ExecutionModel[F]): F[A] =
       retryFnI[F, A](scope, initialA)(failed, _ => retryF)
 
+    /** @since 3.3.0 */
+    def isNever: Boolean =
+      nextTry eq Policy.never.nextTry
+
     def retryFnI[F[_], A](scope: Scope, initialA: A)(failed: A => Boolean, retryF: A => F[A])
                          (implicit EM: ExecutionModel[F]): F[A] =
-      if (failed(initialA)) {
+      if (isNever || !failed(initialA))
+        EM.pure(initialA)
+      else {
         type InProgress = (A, Option[Retry.Ctx])
         type Out = InProgress Or A
         EM.tailrec[InProgress, A]((initialA, None)) {
           case (a, retryCtx1) =>
-            if (failed(a))
-              EM.flatMap(EM.now) { now2 =>
-                val retryCtx2 = retryCtx1.fold(Retry.Ctx.init(scope, now2))(_.add(now2))
-                val result: F[Out] =
-                  nextTry(retryCtx2, now2) match {
-                    case Some(at) =>
-                      EM.schedule(EM.map(retryF(a))(a2 => Left((a2, Some(retryCtx2))): Out), at)
-                    case None =>
-                      // No more retries
-                      EM.pure(Right(a))
-                  }
-                result
-              }
-            else
-              EM.pure(Right(a))
+            EM.flatMap(EM.now) { now2 =>
+              val retryCtx2 = retryCtx1.fold(Retry.Ctx.init(scope, now2))(_.add(now2))
+              val result: F[Out] =
+                nextTry(retryCtx2, now2) match {
+                  case Some(at) =>
+                    EM.schedule(
+                      EM.map(retryF(a))(a2 => if (failed(a2)) Left((a2, Some(retryCtx2))): Out else Right(a2)),
+                      at)
+                  case None =>
+                    // No more retries
+                    EM.pure(Right(a))
+                }
+              result
+            }
         }
-      } else
-        EM.pure(initialA)
+      }
   }
 
   object Policy {
 
-    def never: Policy =
+    val never: Policy =
       apply((_, _) => None)
 
     /** @param maxAttempts This many retries will be attempted resulting in this+1 failures before giving up.
@@ -104,7 +108,7 @@ object Retry {
     def fixedIntervalWithTimeout(intervalMs: Long, timeoutMs: Long): Policy =
       apply { (ctx, now) =>
         val deadline = ctx.firstFailure.plusMillis(timeoutMs)
-        if (now.isAfter(deadline)) {
+        if (!now.isBefore(deadline)) {
           // Because retries are scheduled they aren't guaranteed to execute on time
           // It isn't uncommon with high concurrency to see one attempt then a huuuuugue delay due to
           // thread contention, then finally we arrive here and see that now+interval > deadline

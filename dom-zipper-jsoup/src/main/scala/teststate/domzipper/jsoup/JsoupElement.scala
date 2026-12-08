@@ -1,6 +1,6 @@
 package teststate.domzipper.jsoup
 
-import org.jsoup.nodes.Element
+import org.jsoup.nodes.{Document, Element}
 import org.jsoup.select.QueryParser
 import scala.jdk.CollectionConverters._
 
@@ -19,7 +19,10 @@ final case class JsoupElement(underlying: Element) {
   }
 
   def parent: Option[JsoupElement] =
-    Option(underlying.parent).map(JsoupElement.apply)
+    underlying.parent match {
+      case null | _: Document => None
+      case p                  => Some(JsoupElement(p))
+    }
 
   def attr(name: String): Option[String] =
     if (underlying.hasAttr(name))

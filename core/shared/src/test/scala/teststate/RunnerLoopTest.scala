@@ -28,6 +28,8 @@ object RunnerLoopTest extends TestSuite {
         ExecutionModel.Immediate.tailrecA[A](a)(stop)(x => rec(x)())
       override def recover[E, A](f: => Thunk[Failure[E] Or A])(implicit attempt: ErrorHandler[E]): Thunk[Failure[E] Or A] = () =>
         attempt.recover(f(), OrLeft(_))
+      override def attempt[A](f: => Thunk[A]): Thunk[Or[Throwable, A]] = () =>
+        try OrRight(f()) catch { case t: Throwable => OrLeft(t) }
       override def now: Thunk[Instant] = () => Instant.ofEpochMilli(nowMs)
       override def schedule[A](task: => Thunk[A], startAt: Instant): Thunk[A] = () => {
         val before = Instant.ofEpochMilli(nowMs)
@@ -615,7 +617,7 @@ object RunnerLoopTest extends TestSuite {
             pointInvSeen :+= (os.obs -> os.state)
             if (os.obs == os.state) None else Some(s"${os.obs} != ${os.state}")
           }
-          val deltaInv = dsl.around("monotonic")(_.obs) { (after, before) =>
+          val deltaInv = dsl.around("monotonic")(_.obs) { (before, after) =>
             deltaInvSeen :+= (before -> after.obs)
             if (after.obs >= before) None else Some(s"regressed $before -> ${after.obs}")
           }
@@ -658,7 +660,7 @@ object RunnerLoopTest extends TestSuite {
 
           var iterations = 0
           val dsl = Dsl.full[Thunk, Unit, Int, Unit, String]
-          val deltaInv = dsl.around("nonDecreasing")(_.obs) { (after, before) =>
+          val deltaInv = dsl.around("nonDecreasing")(_.obs) { (before, after) =>
             if (after.obs >= before) None else Some(s"dropped $before -> ${after.obs}")
           }
           val loop = dsl.loop("SleepDeltaFail") { _ =>
@@ -941,20 +943,20 @@ object RunnerLoopTest extends TestSuite {
       }
 
       "multipleWhenShortCircuit" - {
-        var secondCalled = false
+        var innerCalled = false
         var loopFnCalled = false
         val dsl = Dsl[Unit, Unit, Unit]
         val loop = dsl.loop("ShortCircuit") { _ =>
           loopFnCalled = true
           dsl.loop.break
-        }.when(_ => false).when { _ =>
-          secondCalled = true
+        }.when { _ =>
+          innerCalled = true
           true
-        }
+        }.when(_ => false)
         val r = Plan.action(loop).withoutObserver.withoutState.withoutRef.run()
         assertEq(r.result, Result.Skip)
         assertEq(loopFnCalled, false)
-        assertEq(secondCalled, false)
+        assertEq(innerCalled, false)
       }
     }
 

@@ -2,7 +2,6 @@ package teststate.domzipper
 
 import teststate.domzipper.DomZipper._
 import teststate.domzipper.DomZipperBase._
-import teststate.domzipper.ErrorHandler.Id
 
 trait DomZipperBase[F[_], Dom, A, Self[G[_], B] <: DomZipperBase[G, Dom, B, Self]] extends DomZipper[F, Dom, A, Self] {
   import DomCollection.Container
@@ -26,12 +25,8 @@ trait DomZipperBase[F[_], Dom, A, Self[G[_], B] <: DomZipperBase[G, Dom, B, Self
   final override def scrubHtml(f: HtmlScrub): Self[F, A] =
     copySelf(htmlScrub >> f, F)
 
-  final def failBy[G[_]](g: ErrorHandler[G]): Self[G, A] =
+  final override def failBy[G[_]](g: ErrorHandler[G]): Self[G, A] =
     copySelf(htmlScrub, g)
-
-  final def failToOption: Self[Option           , A] = failBy(ErrorHandler.ReturnOption)
-  final def failToEither: Self[Either[String, *], A] = failBy(ErrorHandler.ReturnEither)
-  final def throwErrors : Self[Id               , A] = failBy(ErrorHandler.Throw)
 
   override def enrichErr(msg: String): String =
     msg + "\n" + describe
@@ -112,18 +107,25 @@ trait DomZipperBase[F[_], Dom, A, Self[G[_], B] <: DomZipperBase[G, Dom, B, Self
   final override def exists(sel: String): Boolean =
     runCssQuery(sel).nonEmpty
 
+  final override def exists(sel: String, suchThat: Self[F, A] => Boolean): Boolean =
+    runCssQuery(sel).exists(dom => suchThat(addLayer(Layer("collect", sel, dom))))
+
   override def selectedOption: F[DomCollection[Self, F, Option, Dom, A]] =
     tagName.toUpperCase match {
       case "SELECT" =>
-        val sel = if (isCapable(DomZipper.Capability.Selected)) "option:checked" else "option[selected]"
-        val results = runCssQuery(sel)
-        val selected =
-          if (results.isEmpty && getAttribute("multiple").isEmpty) {
-            val all = runCssQuery("option")
-            if (all.nonEmpty) Vector(all.head) else Vector.empty
-          } else
-            results
-        F pass newDomCollection(sel, selected, F.C01)
+        if (isCapable(DomZipper.Capability.Selected))
+          F pass collect01("option:checked")
+        else {
+          val sel = "option[selected]"
+          val results = runCssQuery(sel)
+          val selected =
+            if (results.isEmpty && selectHasDefaultOption) {
+              val all = runCssQuery("option:not([disabled])")
+              if (all.nonEmpty) Vector(all.head) else Vector.empty
+            } else
+              results
+          F pass newDomCollection(sel, selected, F.C01)
+        }
       case x =>
         F fail enrichErr(s"<$x> is not a <SELECT>")
     }

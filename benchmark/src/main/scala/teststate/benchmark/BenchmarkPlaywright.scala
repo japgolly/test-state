@@ -1,7 +1,7 @@
 package teststate.benchmark
 
-import teststate.example.playwright.TestState._
 import teststate.example.playwright.PlaywrightTodoTest
+import teststate.example.playwright.TestState._
 import teststate.example.playwright.TodoTestDsl._
 
 object BenchmarkPlaywright {

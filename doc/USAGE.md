@@ -10,7 +10,7 @@
 1. Choose dependencies and add to SBT.
     <br>Module descriptions are [here](../README.md#modules). Take what you need and delete the rest.
     ```scala
-    val TestStateVer = "3.2.0"
+    val TestStateVer = "3.3.0"
 
     libraryDependencies ++= Seq(
       "com.github.japgolly.test-state" %%% "core"                  % TestStateVer % Test,
@@ -36,11 +36,11 @@
     package my.app.test
 
     object TestState
-      extends teststate.Exports                      // Core. Most important piece.
-         with teststate.domzipper.jsoup.Exports      // This already extends Core
-         with teststate.domzipper.playwright.Exports // This already extends Core
-         with teststate.domzipper.selenium.Exports   // This already extends Core
-         with teststate.domzipper.sizzle.Exports     // This already extends Core
+      extends teststate.Exports // Core. Most important piece.
+         with teststate.domzipper.jsoup.Exports
+         with teststate.domzipper.playwright.Exports
+         with teststate.domzipper.selenium.Exports
+         with teststate.domzipper.sizzle.Exports
          with teststate.CatsSupport
          with teststate.CatsEffectSupport
          with teststate.NyayaSupport
@@ -66,7 +66,7 @@
 
 1. On your `Test`, call `.run` to execute it.
     <br>*(Technically execution depends on the context as described in [TYPES.md](TYPES.md).
-    E.g. if the context is a `cats.effect.IO` then nothing will have been executed yet and you're free to call `.unsafePerformIO` yourself.)*
+    E.g. if the context is a `cats.effect.IO` then nothing will have been executed yet and you're free to call `.unsafeRunSync()` yourself.)*
 
 1. The result will be a `Report[E]` where `E` (the error type) is by default a `String`.
    You're free to inspect the results if desired but...

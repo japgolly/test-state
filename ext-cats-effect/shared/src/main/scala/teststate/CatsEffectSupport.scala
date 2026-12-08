@@ -43,6 +43,9 @@ trait CatsEffectSupport {
         IO.defer(attempt.recover(f, e => IO.pure(Left(e))))
           .handleError(t => Left(attempt(t)))
 
+      override def attempt[A](f: => IO[A]): IO[Or[Throwable, A]] =
+        IO.defer(f.map(Right(_))).handleError(t => Left(t))
+
       override val now: IO[Instant] =
         IO.delay(Instant.now())
 

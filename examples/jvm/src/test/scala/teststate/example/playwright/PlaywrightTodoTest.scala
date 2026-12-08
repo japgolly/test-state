@@ -19,16 +19,19 @@ object PlaywrightTodoTest extends TestSuite {
       val browser = playwright.chromium().launch()
       val page = browser.newPage()
       page.navigate("https://japgolly.github.io/scalajs-react/#examples/todo-2")
-      page.setDefaultTimeout(1000) // we have our own retry policy
+      page.setDefaultTimeout(10000) // timeout after 10s instead of the default 30s
       plan
         .addInvariants(invariants)
         .withInitialState(State(0, 0))
         .withObserver(observer)
         .withRef(page)
-        .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(100 millis, 10 seconds))
+        .withRetryPolicy(Retry.Policy.fixedIntervalWithTimeout(20 millis, 10 seconds))
+        .withLogging
         .run()
-    } finally
+    } finally {
       playwright.close()
+      println()
+    }
   }
 
   override def tests = Tests {

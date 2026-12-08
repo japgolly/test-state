@@ -59,8 +59,9 @@ val observer = dsl.observer(new Obs(_)) // Observer            [Id, Ref, Obs,   
 val report: Report[String] =
   Plan(action, invariants)              // Plan                [Id, Ref, Obs, Int, String]
     .withInitialState(0)                // PlanWithInitialState[Id, Ref, Obs, Int, String]
-    .test(observer)                     // TestWithInitialState[Id, Ref, Obs, Int, String]
-    .run(new Ref)                       // Id[Report[String]]
+    .withObserver(observer)             // TestWithInitialState[Id, Ref, Obs, Int, String]
+    .withRef(new Ref)                   // RunnableTest        [Id, Ref, Obs, Int, String]
+    .run()                              // Id[Report[String]]
 
 report.assert()
 ```
@@ -73,6 +74,6 @@ report.assert()
 | `Equal[A]` | Typeclass used by `Dsl` assertions for equality checking. Implicit conversions exist from: <ul><li>`japgolly.univeq.UnivEq[A]`.</li><li>`cats.Eq[A]` if using the Cats module.</li></ul> |
 | `ExecutionModel[F[_]]` | Typeclass required to run tests in custom contexts. |
 | `Observer[F[_], R, O, E]` | Creates observations. Takes a ref as input, and outputs an observation or an error. |
-| `Or[+A,+B]` | Disjunction. Internal replacement for stdlib's atrocious `Either`. Implicit conversions exist from: <ul><li>`scala.util.Either[A, B]`.</li><li>`cats.data.Xor[A,B]` if using the Cats module.</li></ul> |
-| `Attempt[+E]` | Turns a `Throwable` into an `E`. |
+| `Or[+A,+B]` | Disjunction. Internal replacement for stdlib's inadequate `Either`. Implicit conversions exist from: `scala.util.Either[A, B]` |
+| `ErrorHandler[+E]` | Turns a `Throwable` into an `E`. |
 | `Report.AssertionSettings` | Typeclass that specifies how to display pass/fail results on a `Report`. |

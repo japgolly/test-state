@@ -2,12 +2,14 @@ package teststate.selenium
 
 import cats.instances.string._
 import cats.instances.vector._
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 import org.openqa.selenium.WebDriver
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
-import scala.concurrent.{Await, Future}
+import scala.concurrent.{Await, Future, blocking}
 import teststate.selenium.TestUtil._
 import teststate.typeclass.ExecutionModel
+import teststate.util.Mutex
 import utest._
 
 object TabTest extends TestSuite {
@@ -108,6 +110,121 @@ object TabTest extends TestSuite {
           "beforeEach", "useM2", "afterEach"
         )
       )
+    }
+
+    "callbackRegistrationDoesNotBlockOnBrowserMutex" - {
+      val mutex = Mutex()
+      val ts = new StubTabSupport
+      val tab1 = Tab(null: WebDriver, mutex, ts)("root")
+      val tab2 = Tab(null: WebDriver, mutex, ts)("root")
+      val inUse = new CountDownLatch(1)
+      val releaseUse = new CountDownLatch(1)
+      var log = Vector.empty[String]
+      def record(s: String): Unit = synchronized { log :+= s }
+
+      val useFuture = Future {
+        tab1.use { _ =>
+          inUse.countDown()
+          assert(blocking(releaseUse.await(5, TimeUnit.SECONDS)))
+        }
+      }
+
+      try {
+        assert(inUse.await(5, TimeUnit.SECONDS))
+
+        val regFuture = Future {
+          tab2
+            .beforeFirstUse(_ => record("beforeFirst"))
+            .afterFirstUse(_ => record("afterFirst"))
+            .beforeEachUse(_ => record("beforeEach"))
+            .afterEachUse(_ => record("afterEach"))
+            .beforeClose(_ => record("beforeClose"))
+            .afterClose(_ => record("afterClose"))
+            .afterClosed(record("afterClosed"))
+          ()
+        }
+        Await.result(regFuture, 2.seconds)
+      } finally {
+        releaseUse.countDown()
+      }
+
+      Await.result(useFuture, 5.seconds)
+
+      tab2.use(_ => record("use"))
+      assert(tab2.closeTab())
+      assertEq(
+        log,
+        Vector("beforeFirst", "beforeEach", "use", "afterEach", "afterFirst", "beforeClose", "afterClose", "afterClosed")
+      )
+    }
+
+    "closeTabRunsCleanupWhenBeforeCloseThrows" - {
+      var log = Vector.empty[String]
+      val ts = new TabSupport[WebDriver] {
+        override type TabHandle = String
+        override def active()(implicit driver: WebDriver): String = "root"
+        override def open(root: String)(implicit driver: WebDriver): String = "tab-1"
+        override def activate(tab: String)(implicit driver: WebDriver): Unit = ()
+        override def closeActive()(implicit driver: WebDriver): Unit = log :+= "closeActive"
+      }
+      val boom = new RuntimeException("beforeClose boom")
+      val t = Tab(null: WebDriver, Mutex(), ts)("root")
+        .beforeClose { _ => log :+= "beforeClose"; throw boom }
+        .afterClose(_ => log :+= "afterClose")
+        .afterClosed(log :+= "afterClosed")
+
+      t.use(_ => ())
+      val err = intercept[RuntimeException] { t.closeTab(); () }
+      assert(err eq boom)
+      assertEq(log, Vector("beforeClose", "closeActive", "afterClose", "afterClosed"))
+      assert(!t.closeTab())
+      intercept[TabAlreadyClosed](t.use(_ => ()))
+    }
+
+    "closeTabRunsCleanupWhenCloseActiveThrows" - {
+      var log = Vector.empty[String]
+      val boom = new RuntimeException("closeActive boom")
+      val ts = new TabSupport[WebDriver] {
+        override type TabHandle = String
+        override def active()(implicit driver: WebDriver): String = "root"
+        override def open(root: String)(implicit driver: WebDriver): String = "tab-1"
+        override def activate(tab: String)(implicit driver: WebDriver): Unit = ()
+        override def closeActive()(implicit driver: WebDriver): Unit = {
+          log :+= "closeActive"
+          throw boom
+        }
+      }
+      val t = Tab(null: WebDriver, Mutex(), ts)("root")
+        .afterClose(_ => log :+= "afterClose")
+        .afterClosed(log :+= "afterClosed")
+
+      t.use(_ => ())
+      val err = intercept[RuntimeException] { t.closeTab(); () }
+      assert(err eq boom)
+      assertEq(log, Vector("closeActive", "afterClose", "afterClosed"))
+      assert(!t.closeTab())
+    }
+
+    "closeTabRunsAfterClosedAndSuppressesWhenAfterCloseThrows" - {
+      var log = Vector.empty[String]
+      val err1 = new RuntimeException("afterClose boom")
+      val err2 = new RuntimeException("afterClosed boom")
+      val t = newTab()
+        .afterClose { _ => log :+= "afterClose"; throw err1 }
+        .afterClosed { log :+= "afterClosed"; throw err2 }
+
+      t.use(_ => ())
+      val thrown = intercept[RuntimeException] { t.closeTab(); () }
+      assert(thrown eq err1)
+      assertEq(thrown.getSuppressed.map(_.getMessage).toVector, Vector("afterClosed boom"))
+      assertEq(log, Vector("afterClose", "afterClosed"))
+      assert(!t.closeTab())
+    }
+
+    "aroundFirstUseAfterCloseThrows" - {
+      val t = newTab()
+      assert(t.closeTab())
+      intercept[TabAlreadyClosed](t.beforeFirstUse(_ => ()))
     }
 
   }

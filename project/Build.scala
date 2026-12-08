@@ -26,6 +26,7 @@ object TestState {
     "-language:implicitConversions",
     "-language:higherKinds",
     "-language:existentials",
+    "-Wconf:msg=may.not.be.exhaustive:e"
   )
 
   def scalac2Flags = Seq(
@@ -57,16 +58,6 @@ object TestState {
       libraryDependencies  ++= Seq(Dep.kindProjector).filterNot(_ => scalaVersion.value.startsWith("3")),
   ))
 
-  def byScalaVersion[A](f: PartialFunction[(Long, Long), Seq[A]]): Def.Initialize[Seq[A]] =
-    Def.setting(CrossVersion.partialVersion(scalaVersion.value).flatMap(f.lift).getOrElse(Nil))
-
-  def addMacroParadisePlugin = Def.settings(
-    Seq(
-      scalacOptions ++= byScalaVersion {
-        case (2, 13) => Seq("-Ymacro-annotations")
-      }.value
-    ))
-
   def testSettings = ConfigureBoth(
     _.settings(
       libraryDependencies ++= Seq(
@@ -80,7 +71,7 @@ object TestState {
   def testSettingsCI =
     testSettings.jvmConfigure(_.settings(
       Test / fork := true,
-      Test / javaOptions += ("-DCI=" + System.getProperty("CI", ""))))
+      Test / javaOptions += ("-DCI=" + (if (inCI) "1" else ""))))
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -306,21 +297,17 @@ object TestState {
           Dep.sttpClientCirce.value % Test,
           Dep.tapirSttpClient.value % Test,
         ),
-        addMacroParadisePlugin // For Monocle macros
       )
     ).jsConfigure(_
       .enablePlugins(ScalaJSPlugin)
-      .enablePlugins(JSDependenciesPlugin)
       .configure(commonSettings.js, preventPublication, testSettings.js, addReactJsDependencies(Compile))
       .dependsOn(coreJS, domZipperSizzle, extScalaJsReact)
       .settings(
         libraryDependencies ++= Seq(
-          Dep.scalaJsReactMonocle.value,
           Dep.monocleCore        .value,
           Dep.monocleMacro       .value,
           Dep.scalaJsJavaTime    .value,
         ),
-        addMacroParadisePlugin, // For Monocle macros
       )
     )
 

@@ -157,6 +157,75 @@ object DslTest extends TestSuite {
       }
     }
 
+    "focusOption" - {
+      val os = OS((), ())
+
+      "assertString" - {
+        val p = dsl.focus("Title").option(_ => Option("hello")).assert(Some("hello"))
+        val point = extractPoint1(p)
+        assertEq(point.name(None).value, """Title should be Some("hello").""")
+        assert(point.test(os) == Tri.pass)
+      }
+
+      "equalString" - {
+        val focus = dsl.focus("Title").option(_ => Option("hello"))
+        val pos = extractPoint1(focus.assert.equal(Some("hello")))
+        assertEq(pos.name(None).value, """Title should be Some("hello").""")
+        assert(pos.test(os) == Tri.pass)
+
+        val neg = extractPoint1(focus.assert.not.equal(Some("world")))
+        assertEq(neg.name(None).value, """Title shouldn't be Some("world").""")
+        assert(neg.test(os) == Tri.pass)
+      }
+
+      "equalByString" - {
+        val focus = dsl.focus("Title").option(_ => Option("hello"))
+        val pos = extractPoint1(focus.assert.equalBy(_ => Some("hello")))
+        assertEq(pos.name(None).value, "Title should be <?>.")
+        assertEq(pos.name(Some(os)).value, """Title should be Some("hello").""")
+        assert(pos.test(os) == Tri.pass)
+
+        val neg = extractPoint1(focus.assert.not.equalBy(_ => Some("world")))
+        assertEq(neg.name(None).value, "Title shouldn't be <?>.")
+        assertEq(neg.name(Some(os)).value, """Title shouldn't be Some("world").""")
+        assert(neg.test(os) == Tri.pass)
+      }
+
+      "customDisplayA" - {
+        final case class Item(id: Int)
+        implicit val equalItem: Equal[Item] = Equal.by_==
+        implicit val displayItem: Display[Item] = Display(i => s"Item#${i.id}")
+
+        val focus = dsl.focus("Item").option(_ => Option(Item(42)))
+
+        val p1 = extractPoint1(focus.assert(Some(Item(42))))
+        assertEq(p1.name(None).value, "Item should be Some(Item#42).")
+
+        val p2 = extractPoint1(focus.assert.equal(Some(Item(42))))
+        assertEq(p2.name(None).value, "Item should be Some(Item#42).")
+
+        val p3 = extractPoint1(focus.assert.equalBy(_ => Some(Item(42))))
+        assertEq(p3.name(Some(os)).value, "Item should be Some(Item#42).")
+      }
+
+      "customDisplayOptionA" - {
+        final case class Tag(name: String)
+        implicit val equalTag: Equal[Tag] = Equal.by_==
+        implicit val displayOptTag: Display[Option[Tag]] = Display(_.fold("<none>")(t => s"<${t.name}>"))
+
+        val focus = dsl.focus("Tag").option(_ => Option(Tag("beta")))
+
+        val p1 = extractPoint1(focus.assert(Some(Tag("beta"))))
+        assertEq(p1.name(None).value, "Tag should be <beta>.")
+
+        val p2 = extractPoint1(focus.assert.equal(None))
+        assertEq(p2.name(None).value, "Tag should be <none>.")
+
+        val p3 = extractPoint1(focus.assert.equalBy(_ => Some(Tag("beta"))))
+        assertEq(p3.name(Some(os)).value, "Tag should be <beta>.")
+      }
+    }
+
     "focusColl" - {
       val os = OS((), ())
 
@@ -236,6 +305,24 @@ object DslTest extends TestSuite {
         val report = Plan.action(action).withoutObserver.withoutState.withoutRef.run()
         report.assert()
       }
+
+      "elemChangesByUsesAfterForName" - {
+        var items = List(1, 2)
+        val dsl = Dsl[Unit, List[Int], (List[Int], List[Int])]
+        val check = dsl.focus("Items")
+          .collection(_.obs)
+          .assert.elemChangesBy(_.state._1, _.state._2)
+        val action = dsl.action("replace 1 with 3")(_ => items = List(2, 3))
+          .updateState(_ => (List(1), List(3))) +> check
+        val report = Plan.action(action)
+          .withObserver(dsl.observer.watch(items))
+          .withInitialState((Nil, Nil))
+          .withoutRef
+          .run()
+        report.assert()
+        val text = report.format(Report.Format.Default.uncolouredAscii.alwaysShowChildren)
+        assertContains(text, "Items should change: -1 +3.")
+      }
     }
 
     "increaseBy" - {
@@ -276,7 +363,7 @@ object DslTest extends TestSuite {
         val a = dsl.action("act")(_ => x = 9) +> focus.assert.not.increaseBy(2)
         val r = Plan.action(a).withObserver(dsl.observer.watch(x)).withoutState.withoutRef.run()
         val text = r.format(fmt)
-        assertContains(text, "Expected 9 to change, but it didn't.")
+        assertContains(text, "Counter shouldn't increase by 2. -- 7 changed into 9.")
       }
     }
 
@@ -358,6 +445,12 @@ object DslTest extends TestSuite {
         assertEq(name.value, "Items should change: -1 +2.")
       }
 
+      "collChangeFnUsesAfter" - {
+        val fn = NameUtils.collChangeFn[Int, Int]("Items", true, "change", i => List(i), i => List(i * 10))
+        val name = fn(Some(BeforeAfter(before = 1, after = 2)))
+        assertEq(name.value, "Items should change: -2 +20.")
+      }
+
       "subjectShouldVerbLaziness" - {
         var evaluated = false
         def focusName = { evaluated = true; "Items" }
@@ -388,6 +481,127 @@ object DslTest extends TestSuite {
       "equalMultiline" - {
         val name = NameUtils.equal("Data", true, "line1\nline2")
         assertEq(name.value, "Data should be:\n  line1\n  line2")
+      }
+    }
+
+    "chooseAttemptContextualName" - {
+      val d = Dsl[Unit, Int, Int]
+      val fmt = Report.Format.Default.uncolouredAscii.alwaysShowChildren
+      val actionName: d.ActionName = NameFn(_.fold("Fail <?>")(i => s"Fail obs=${i.obs} state=${i.state}"))
+      val osName: d.AssertionName = NameFn(_.fold("Check <?>")(i => s"Check obs=${i.obs} state=${i.state}"))
+
+      def run(plan: d.Plan): Report[String] =
+        plan.withObserver(d.observer.watch(42)).withInitialState(99).withoutRef.run()
+
+      "fail" - {
+        val r = run(Plan.action(d.fail(actionName)("err")))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Fail obs=42 state=99")
+        assertNotContains(text, "Fail <?>")
+      }
+
+      "chooseActionAttempt" - {
+        val r = run(Plan.action(d.chooseActionAttempt(actionName)(_ => Left("err"))))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Fail obs=42 state=99")
+        assertNotContains(text, "Fail <?>")
+      }
+
+      "chooseInvariantAttempt" - {
+        val inv = d.chooseInvariantAttempt(osName)(_ => Left("err"))
+        val r = run(Plan(d.action("act")(_ => ()), inv))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Check obs=42 state=99")
+        assertNotContains(text, "Check <?>")
+      }
+
+      "choosePointAttempt" - {
+        val act = d.action("act")(_ => ()) +> d.choosePointAttempt(osName)(_ => Left("err"))
+        val r = run(Plan.action(act))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Check obs=42 state=99")
+        assertNotContains(text, "Check <?>")
+      }
+
+      "chooseAroundAttempt" - {
+        val act = d.action("act")(_ => ()) +> d.chooseAroundAttempt(osName)(_ => Left("err"))
+        val r = run(Plan.action(act))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Check obs=42 state=99")
+        assertNotContains(text, "Check <?>")
+      }
+
+      "fallbackWhenContextualNameThrows" - {
+        val throwingName: d.ActionName = NameFn(_.fold("Fallback")(_ => sys.error("boom")))
+        val r = run(Plan.action(d.chooseActionAttempt(throwingName)(_ => Left("err"))))
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Fallback")
+        assertContains(text, "err")
+      }
+    }
+
+    "expectNotEqual" - {
+      val d = Dsl[Unit, Int, Unit]
+      val focus = d.focus("Counter").value(_.obs)
+      val fmt = Report.Format.Default.uncolouredAscii.alwaysShowChildren
+
+      "notEqual" - {
+        val r = Plan.action(d.emptyAction +> focus.assert.not.equal(5))
+          .withObserver(d.observer.watch(5)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't be 5. -- Got 5.")
+      }
+
+      "notChangeTo" - {
+        var x = 7
+        val a = d.action("act")(_ => x = 9) +> focus.assert.not.changeTo(_ + 2)
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't be 9. -- Got 9.")
+      }
+
+      "notDecreaseBy" - {
+        var x = 7
+        val a = d.action("act")(_ => x = 5) +> focus.assert.not.decreaseBy(2)
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't decrease by 2. -- 7 changed into 5.")
+      }
+
+      "notIncreaseByZero" - {
+        val x = 7
+        val a = d.action("act")(_ => ()) +> focus.assert.not.increaseBy(0)
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't increase by 0. -- Expected 7 to change, but it didn't.")
+      }
+
+      "changeStillUsesExpectedToChange" - {
+        val x = 7
+        val a = d.action("act")(_ => ()) +> focus.assert.change
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter should change. -- Expected 7 to change, but it didn't.")
+      }
+
+      "noChange" - {
+        var x = 7
+        val a = d.action("act")(_ => x = 8) +> focus.assert.noChange
+        val r = Plan.action(a).withObserver(d.observer.watch(x)).withoutState.withoutRef.run()
+        val text = r.format(fmt)
+        assert(r.failed)
+        assertContains(text, "Counter shouldn't change. -- 7 changed into 8.")
       }
     }
 

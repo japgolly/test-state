@@ -1,5 +1,6 @@
 package teststate.domzipper.jsoup
 
+import java.util.regex.Pattern
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import teststate.domzipper.DomZipper.{CssSelResult, Layer}
@@ -20,6 +21,9 @@ object DomZipperJsoupF {
   private val rootDomFn: DomZipperBase.Layers[Dom] => Dom =
     _.latest.dom
 
+  private val startsWithBodyTag =
+    Pattern.compile("^\\s*<body(?:\\s|>|/)", Pattern.CASE_INSENSITIVE)
+
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
     import org.jsoup.nodes.Element
 
@@ -39,8 +43,12 @@ object DomZipperJsoupF {
       this.html(Jsoup.parse(html))
 
     def parseBody(bodyHtml: String)(implicit scrub: HtmlScrub): DomZipperJsoupF[F, Dom] = {
-      // Jsoup is weird
-      val j = Jsoup.parse(s"<html>$bodyHtml</html>").selectFirst("body")
+      val wrapped =
+        if (startsWithBodyTag.matcher(bodyHtml).find())
+          s"<html>$bodyHtml</html>"
+        else
+          s"<html><body>$bodyHtml</body></html>"
+      val j = Jsoup.parse(wrapped).selectFirst("body")
       apply("body", j)
     }
 
@@ -92,7 +100,7 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
     F.option(dom.parent, enrichErr("Dom doesn't have a parent."))
 
   override def matches(sel: String): F[Boolean] =
-    F pass dom.matches(sel)
+    F.attempt(dom.matches(sel))
 
   override def getAttribute(name: String): Option[String] =
     dom.attr(name)
@@ -107,7 +115,19 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
     dom.innerText
 
   override def value: F[String] =
-    Option(dom.underlying.`val`()) orFail enrichErr(s".value failed on <${dom.getTagName}>.")
+    dom.getTagName.toLowerCase match {
+      case "textarea" =>
+        F.pass(dom.underlying.text())
+      case "input" | "button" =>
+        F.pass(dom.attr("value").getOrElse(""))
+      case "option" =>
+        F.pass(dom.attr("value").getOrElse(dom.innerText))
+      case "select" =>
+        F.map(selectedOption)(col =>
+          col.headOption.fold("")(o => o.getAttribute("value").getOrElse(o.innerText)))
+      case _ =>
+        dom.attr("value") orFail enrichErr(s".value failed on <${dom.getTagName}>.")
+    }
 
   override def checked: F[Boolean] =
     F pass dom.isSelected

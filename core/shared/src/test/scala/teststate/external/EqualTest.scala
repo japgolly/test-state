@@ -45,9 +45,25 @@ object EqualTest extends TestSuite {
     "byEqual"  - assertPass(L(1), L(2))
     "byEqualK" - assertPass(Some(L(1)), None, Some(L(2)))
 
+    "indexedSeq" - {
+      assertPass(Vector(1, 2), Vector(1, 3), Vector(1), Vector.empty)
+      assertPass(Vector(I(1)), Vector(I(2)), Vector.empty)
+      assertPass(Vector(L(1)), Vector(L(2)), Vector.empty)
+      assert(implicitly[Equal[Vector[L]]].equal(Vector(L(1), L(2)), Vector(L(1), L(2))))
+    }
+
+    "seq" - {
+      assertPass(List(1, 2), List(1, 3), List(1), Nil)
+      assertPass(List(I(1)), List(I(2)), Nil)
+      assertPass(List(L(1)), List(L(2)), Nil)
+      assert(implicitly[Equal[List[L]]].equal(List(L(1), L(2)), List(L(1), L(2))))
+    }
+
     "nope" - {
       compileError("implicitly[Equal[Nope]]")
       compileError("implicitly[Equal[Option[Nope]]]")
+      compileError("implicitly[Equal[Vector[Nope]]]")
+      compileError("implicitly[Equal[List[Nope]]]")
       ()
     }
   }

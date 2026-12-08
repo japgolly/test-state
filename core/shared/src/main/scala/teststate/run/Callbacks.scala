@@ -2,6 +2,7 @@ package teststate.run
 
 import japgolly.microlibs.name_fn._
 import java.time.Duration
+import scala.jdk.DurationConverters._
 import teststate.data._
 import teststate.typeclass._
 
@@ -76,6 +77,46 @@ object Callbacks {
             f(ros, n, oe, dur)
           }
         })
+
+      /** Logs the action and its duration after it completes.
+        *
+        *  @since 3.3.0 */
+      def logAfter: Callbacks[F, R, O, S, E] =
+        logAfter()
+
+      /** Logs the action and its duration after it completes.
+        *
+        * @since 3.3.0
+        */
+      def logAfter(colour  : Boolean        = true,
+                   logObs  : Boolean        = false,
+                   logState: Boolean        = true,
+                   println : String => Unit = System.out.println(_)): Callbacks[F, R, O, S, E] = {
+        var reset  = "\u001b[0m"
+        var green  = "\u001b[92m"
+        var red    = "\u001b[91m"
+        var blue   = "\u001b[34m"
+        var yellow = "\u001b[33m"
+        var grey   = "\u001b[90m"
+        if (!colour) {
+          reset  = ""
+          green  = ""
+          red    = ""
+          blue   = ""
+          yellow = ""
+          grey   = ""
+        }
+        val ok = s"$green✓$reset"
+        val ko = s"$red✘$reset"
+        timed((ros, name, oe, dur) => F.point {
+          val icon   = if (oe.isEmpty) ok else ko
+          val durStr = ReportFormat.Default.StatsFormat.sec1(dur.toScala)
+          val state  = if (logState && () != ros.state) s" $blue${ros.state}$reset" else ""
+          val obs    = if (logObs) s" $yellow${ros.obs}$reset" else ""
+          val err    = oe.fold("")(e => s" $red$e$reset")
+          println(s"$icon ${name.value} $grey$durStr$reset$state$obs$err")
+        })
+      }
     }
   }
 

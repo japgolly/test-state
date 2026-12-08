@@ -61,12 +61,6 @@ object FastDomZipperSeleniumTest extends TestSuite {
         "some" - assertEq(name.classes, Set("a", "b", "c"))
       }
 
-    //  "selectedOption" - {
-    //    "nonSelect" - assertEq($.failToOption.selectedOption.map(_ => ()), None)
-    //    "some" - assertEq($("select", 1 of 2).selectedOptionText, Some("Saab"))
-    //    "none" - assertEq($("select", 2 of 2).selectedOptionText, None)
-    //  }
-
       "findSelfOrChildWithAttribute" - {
         def attr = "data-coding"
         def html = """<label for="coding" data-coding="1">Coding</label>"""
@@ -141,6 +135,10 @@ object FastDomZipperSeleniumTest extends TestSuite {
     }
 
     "selectedOptionLive" - {
+      "nonSelect" - {
+        assertEq($.failToOption.selectedOption.map(_ => ()), None)
+      }
+
       "explicit" - {
         val select = $("select", 1 of 2)
         assertEq(select.selectedOptionText, Some("Saab"))

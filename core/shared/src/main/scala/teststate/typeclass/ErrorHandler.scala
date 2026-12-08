@@ -53,12 +53,12 @@ object ErrorHandler {
           raw.substring(errStr.length).dropWhile(c => c == '\r' || c == '\n')
         else
           raw
-      val lines = if (traceOnly.isEmpty) Nil else traceOnly.split('\n').toList
-      val st = stackTraceMod(lines).mkString("\n").trim
-      if (st.isEmpty)
+      val lines = if (traceOnly.isEmpty) Nil else traceOnly.linesIterator.toList
+      val modLines = stackTraceMod(lines)
+      if (modLines.isEmpty || modLines.forall(_.trim.isEmpty))
         errStr
       else
-        s"$errStr\n$st"
+        s"$errStr\n${modLines.mkString("\n")}"
     }
 
   def stackTrace(t: Throwable): String = {

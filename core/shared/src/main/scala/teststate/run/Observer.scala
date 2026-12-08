@@ -1,5 +1,7 @@
 package teststate.run
 
+import java.time.Duration
+import scala.jdk.DurationConverters._
 import teststate.data.{Left, Or, Right}
 import teststate.typeclass.{ExecutionModel, ~~>}
 
@@ -23,6 +25,64 @@ final case class Observer[F[_], R, O, E](observe: R => F[E Or O])(implicit F: Ex
 
   def mapE[EE](f: E => EE): Observer[F, R, O, EE] =
     new Observer(r => F.map(observe(r))(_ leftMap f))
+
+  /** Logs the observation and its duration after it completes.
+    *
+    * @since 3.3.0
+    */
+  def logAfter: Observer[F, R, O, E] =
+    logAfter()
+
+  /** Logs the observation and its duration after it completes.
+    *
+    * @since 3.3.0
+    */
+  def logAfter(colour : Boolean        = true,
+               logObs : Boolean        = false,
+               println: String => Unit = System.out.println(_)): Observer[F, R, O, E] = {
+    var reset  = "\u001b[0m"
+    var green  = "\u001b[92m"
+    var red    = "\u001b[91m"
+    var yellow = "\u001b[33m"
+    var grey   = "\u001b[90m"
+    if (!colour) {
+      reset  = ""
+      green  = ""
+      red    = ""
+      yellow = ""
+      grey   = ""
+    }
+    val ok = s"$green✓$reset"
+    val ko = s"$red✘$reset"
+    new Observer(r => F.flatMap(F.now) { start =>
+      F.flatMap(F.attempt(observe(r))) { attempt =>
+        val success = attempt match {
+          case Right(Right(_)) => true
+          case _               => false
+        }
+        def displayObs: String =
+          attempt match {
+            case Right(Right(o)) => "" + o
+            case Right(Left(e))  => "" + e
+            case Left(t)         => t.toString.takeWhile(_ != '\n')
+          }
+        F.flatMap(F.now) { end =>
+          val icon   = if (success) ok else ko
+          val dur    = Duration.between(start, end).toScala
+          val durStr = ReportFormat.Default.StatsFormat.sec1(dur)
+          val obs    = if (logObs && success) s" $yellow$displayObs$reset" else ""
+          val err    = if (!success) s" $red$displayObs$reset" else ""
+          F.point {
+            println(s"$icon Observation $grey$durStr$reset$obs$err")
+            attempt match {
+              case Right(result) => result
+              case Left(t)       => throw t
+            }
+          }
+        }
+      }
+    })
+  }
 }
 
 object Observer {

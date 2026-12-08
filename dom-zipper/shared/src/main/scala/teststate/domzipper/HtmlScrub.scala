@@ -24,10 +24,10 @@ object HtmlScrub {
     HtmlScrub(identity)
 
   val removeComments: HtmlScrub =
-    replaceAll("<!--[^\u0000]*?-->", "")
+    replaceAll("<!--[\\s\\S]*?-->", "")
 
   def default = removeComments
 
   val joinLines: HtmlScrub =
-    replaceAll(">[\n\r\t ]*\n[\n\r\t ]*<", "><") >> replaceAll("[\n\r\t ]*\n[\n\r\t ]*", " ")
+    replaceAll(">[\r\t ]*\n[\n\r\t ]*<", "><") >> replaceAll("[\r\t ]*\n[\n\r\t ]*", " ")
 }

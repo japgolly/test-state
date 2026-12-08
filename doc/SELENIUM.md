@@ -33,7 +33,7 @@ These tips will help you get the most of test-state and Selenium.
   ```scala
   case class Ref(driver: WebDriver)
 
-  val action = Dsl.action("Disable CSS animations")(_.ref.driver.disableCssAnimation())
+  val action = dsl.action("Disable CSS animations")(_.ref.driver.disableCssAnimation())
   ```
 
   or if you're running in parallel:
@@ -41,7 +41,7 @@ These tips will help you get the most of test-state and Selenium.
   ```scala
   case class Ref(tab: Tab[WebDriver])
 
-  val action = Dsl.action("Disable CSS animations")(_.ref.tab.use(_.disableCssAnimation()))
+  val action = dsl.action("Disable CSS animations")(_.ref.tab.use(_.disableCssAnimation()))
   ```
 
 * Use consistency checks.

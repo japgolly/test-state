@@ -49,12 +49,12 @@ object Around {
     type A
     val name: NameFn[BeforeAfter[I]]
     val before: I => Tri[E, A]
-    val test: (I, A) => Option[E]
+    val test: (A, I) => Option[E]
 
     final def aux: DeltaAux[I, E, A] = this
   }
 
-  def DeltaA[I, E, AA](_name: NameFn[BeforeAfter[I]], _before: I => Tri[E, AA], _test: (I, AA) => Option[E]): DeltaAux[I, E, AA] =
+  def DeltaA[I, E, AA](_name: NameFn[BeforeAfter[I]], _before: I => Tri[E, AA], _test: (AA, I) => Option[E]): DeltaAux[I, E, AA] =
     new DeltaA[I, E] {
       override type A     = AA
       override val name   = _name
@@ -70,7 +70,7 @@ object Around {
         DeltaA[C, D, d.A](
           d.name cmap (_ map g),
           c => b(g(c)) mapE f,
-          (c, a) => t(g(c), a) map f)
+          (a, c) => t(a, g(c)) map f)
       }
     }
 
@@ -138,7 +138,7 @@ object Invariant {
     NamedOps((i, f) => i match {
       case Point(x) => Point(x renameBy f)
       case Delta(x) =>
-        Delta(x renameBy (n => NameFn(oba => f(NameFn.const(n(oba)))(oba.map(_.after)))))
+        Delta(x renameBy (n => NameFn(oba => f(NameFn(_ => n(oba)))(oba.map(_.after)))))
     })
 
   implicit def invariantInstanceDisplay[I, E]: Display[Invariant[I, E]] =
@@ -147,4 +147,3 @@ object Invariant {
       case Delta(x) => x.display
     }
 }
-

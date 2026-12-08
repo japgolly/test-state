@@ -115,8 +115,10 @@ object History {
         stats.checks += 1
     }
 
-    def ++=(h: History[FE]): Unit =
-      h.steps foreach (this += _)
+    def ++=(h: History[FE]): Unit = {
+      b ++= h.steps
+      r += h.result
+    }
 
     def add1[A, B](a: A)(nameFn: A => NameFn[B])(nameInput: Some[B], test: A => Tri[FE, Any])(implicit attempt: ErrorHandler[E]): Unit = {
       val n = attempt.name(nameFn(a), nameInput)
@@ -124,8 +126,8 @@ object History {
       this += Step(n, r)
     }
 
-    def addNE(ne: NamedError[FE]): Unit =
-      this += Step(ne.name, Fail(ne.error))
+    def addNE(ne: NamedError[FE])(implicit attempt: ErrorHandler[E]): Unit =
+      this += Step(attempt.name(NameFn.const(ne.name), None), Fail(ne.error))
 
     def addEach[A, B](as: IterableOnce[A])(nameFn: A => NameFn[B])(nameInput: Some[B], test: A => Tri[FE, Any])(implicit attempt: ErrorHandler[E]): Unit =
       for (a <- as.iterator)
@@ -134,7 +136,7 @@ object History {
     def addEachNE[A, B](as: IterableOnce[NamedError[FE] Or A])(nameFn: A => NameFn[B])(nameInput: Some[B], test: A => Tri[FE, Any])(implicit attempt: ErrorHandler[E]): Unit =
       as.iterator.foreach {
         case Right(a) => add1(a)(nameFn)(nameInput, test)(attempt)
-        case Left(ne) => addNE(ne)
+        case Left(ne) => addNE(ne)(attempt)
       }
 
     def failed(): Boolean =

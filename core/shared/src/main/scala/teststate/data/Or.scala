@@ -28,7 +28,7 @@ sealed abstract class Or[+A, +B] extends Product with Serializable {
       case l: Left[A] => l
     }
 
-  final def map[C >: A, D](f: B => D): C Or D =
+  final def map[D](f: B => D): A Or D =
     this match {
       case Right(b)   => Right(f(b))
       case l: Left[A] => l
@@ -46,7 +46,7 @@ sealed abstract class Or[+A, +B] extends Product with Serializable {
       case l: Left[A] => l
     }
 
-  final def set[C >: A, D](d: => D): C Or D =
+  final def set[D](d: => D): A Or D =
     this match {
       case Right(_)   => Right(d)
       case l: Left[A] => l
@@ -64,7 +64,7 @@ sealed abstract class Or[+A, +B] extends Product with Serializable {
       case Left(a)  => f(a)
     }
 
-  final def leftMap[C, D >: B](f: A => C): C Or D =
+  final def leftMap[C](f: A => C): C Or B =
     this match {
       case r: Right[B] => r
       case Left(a)     => Left(f(a))
@@ -137,7 +137,7 @@ object Or {
   val rightUnit: Right[Unit]    = Right(())
   val rightTrue: Right[Boolean] = Right(true)
 
-  def liftLeft[A, B](o: Option[A]): A Or Unit =
+  def liftLeft[A](o: Option[A]): A Or Unit =
     o match {
       case None    => rightUnit
       case Some(a) => Left(a)

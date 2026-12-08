@@ -51,7 +51,7 @@ object NamedOps {
         go(s)
       }
 
-    implicit def sackInstanceNamedOpsBA[A, B, I](implicit nb: NamedOps[B, BeforeAfter[A]]): NamedOps[Sack[A, B], BeforeAfter[A]] =
+    implicit def sackInstanceNamedOpsBA[A, B](implicit nb: NamedOps[B, BeforeAfter[A]]): NamedOps[Sack[A, B], BeforeAfter[A]] =
       NamedOps { (s, f) =>
         def go(s: Sack[A, B]): Sack[A, B] =
           s match {
