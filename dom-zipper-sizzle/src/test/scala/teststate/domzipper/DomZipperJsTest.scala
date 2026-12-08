@@ -254,5 +254,199 @@ object DomZipperJsTest extends TestSuite {
       assert($("form").failToEither.matches("div >").isLeft)
     }
 
+    "disabledAndEnabled" - {
+      val div = dom.document.createElement("div")
+      div.innerHTML =
+        """<form>
+          |  <input id="e1" type="text">
+          |  <input id="d1" type="text" disabled>
+          |  <button id="b1">Go</button>
+          |  <button id="b2" disabled>Stop</button>
+          |</form>""".stripMargin
+      val z = DomZipperJs(div)
+      assertEq(z("#e1").disabled, false)
+      assertEq(z("#e1").enabled, true)
+      assertEq(z("#d1").disabled, true)
+      assertEq(z("#d1").enabled, false)
+      assertEq(z("#b1").disabled, false)
+      assertEq(z("#b2").disabled, true)
+
+      // Live mutation
+      val input = z("#e1").domAsInput
+      input.disabled = true
+      assertEq(z("#e1").disabled, true)
+      assertEq(z("#e1").enabled, false)
+
+      // Non-form element fails cleanly via ErrorHandler
+      assertEq(z.failToOption.disabled, None)
+      assert(z.failToEither.disabled.isLeft)
+    }
+
+    "valueLiveAndControls" - {
+      val div = dom.document.createElement("div")
+      div.innerHTML =
+        """<form>
+          |  <input id="i1" type="text" value="init">
+          |  <input id="i2" type="text">
+          |  <textarea id="ta">hello</textarea>
+          |  <select id="sel"><option value="v1">One</option><option value="v2" selected>Two</option></select>
+          |  <button id="btn" value="ok">OK</button>
+          |</form>""".stripMargin
+      val z = DomZipperJs(div)
+      assertEq(z("#i2").value, "")
+      assertEq(z("#ta").value, "hello")
+      assertEq(z("#sel").value, "v2")
+      assertEq(z("#btn").value, "ok")
+
+      z("#i1").domAsInput.value = "updated"
+      assertEq(z("#i1").value, "updated")
+      z("#ta").domAsTextArea.value = "changed"
+      assertEq(z("#ta").value, "changed")
+    }
+
+    "checkedLiveAndRadio" - {
+      val div = dom.document.createElement("div")
+      div.innerHTML =
+        """<form>
+          |  <input id="cb" type="checkbox" checked>
+          |  <input id="r1" type="radio" name="g" value="1">
+          |  <input id="r2" type="radio" name="g" value="2">
+          |</form>""".stripMargin
+      val z = DomZipperJs(div)
+      assertEq(z("#cb").checked, true)
+      z("#cb").domAsInput.checked = false
+      assertEq(z("#cb").checked, false)
+
+      z("#r1").domAsInput.checked = true
+      assertEq(z("#r1").checked, true)
+      assertEq(z("#r2").checked, false)
+    }
+
+    "predicateQueries" - {
+      "applyMatch" - assertEq($("h3", _.innerText == "HI").outerHTML, "<h3>HI</h3>")
+      "applyNoMatch" - assert($.failToOption("h3", _.innerText == "NOPE").isEmpty)
+      "applyMultipleMatch" - assert($.failToOption("h3", _.innerText.startsWith("EH")).isEmpty)
+
+      "childMatch" - assertEq($("form").child("h3", _.innerText == "HI").outerHTML, "<h3>HI</h3>")
+      "childIgnoresGrandchild" - assert($("form").failToOption.child("h3", _.innerText == "EH??").isEmpty)
+      "childMultipleMatch" - assert($("form").failToOption.child("div", _.exists("h3")).isEmpty)
+
+      "findMatch" - assertEq($.find("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
+      "findNoMatch" - assertEq($.find("h3", _.innerText == "NOPE").map(_.outerHTML), None)
+      "findMultipleMatch" - assert($.failToOption.find("h3", _.innerText.startsWith("EH")).isEmpty)
+
+      "findChildMatch" - assertEq($("form").findChild("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
+      "findChildIgnoresGrandchild" - assertEq($("form").findChild("h3", _.innerText == "EH??").map(_.outerHTML), None)
+      "findChildMultipleMatch" - assert($("form").failToOption.findChild("div", _.exists("h3")).isEmpty)
+    }
+
+    "countAndExists" - {
+      assertEq($.count("h3"), 3)
+      assertEq($.count("pre"), 0)
+      assert($.exists("h3"))
+      assert(!$.exists("pre"))
+      assert($.exists("h3", _.innerText == "HI"))
+      assert(!$.exists("h3", _.innerText == "NOPE"))
+
+      var checks = 0
+      assert($.exists("option", el => { checks += 1; el.innerText == "Volvo" }))
+      assertEq(checks, 1)
+    }
+
+    "editables" - {
+      val div = dom.document.createElement("div")
+      div.innerHTML =
+        """<form>
+          |  <input id="i1" type="text">
+          |  <input id="i2" type="text" disabled>
+          |  <textarea id="t1"></textarea>
+          |  <textarea id="t2" disabled></textarea>
+          |  <select id="s1"><option>a</option></select>
+          |  <select id="s2" disabled><option>b</option></select>
+          |</form>""".stripMargin
+      val z = DomZipperJs(div)
+      assertEq(z.editables0n.map(_.getAttribute("id")), Vector(Some("i1"), Some("t1"), Some("s1")))
+      assertEq(z.editables1n.map(_.getAttribute("id")), Vector(Some("i1"), Some("t1"), Some("s1")))
+      val single = dom.document.createElement("div")
+      single.innerHTML = """<input id="only"><input id="off" disabled>"""
+      assertEq(DomZipperJs(single).editables01.map(_.getAttribute("id")), Some(Some("only")))
+    }
+
+    "childrenCommaAndContainers" - {
+      assertEq($("form").children0n("select, h3").map(_.tagName.toLowerCase), Vector("select", "select", "h3"))
+      assertEq($("form").children01("h3").map(_.innerText), Some("HI"))
+      assertEq($("form").children01("pre").map(_.innerText), None)
+      assert($("form").failToOption.children01("select").zippers.isEmpty)
+      assertEq($("form").children0n("pre").size, 0)
+      assertEq($("form").children0n("input").size, 0)
+      assert($("form").failToOption.child("input").isEmpty)
+      assertEq($("form").children0n("div > h3").size, 0)
+    }
+
+    "attributes" - {
+      assertEq(name.getAttribute("name"), Some("user_name"))
+      assertEq(name.getAttribute("missing"), None)
+      assertEq(name.needAttribute("name"), "user_name")
+      assert(name.failToOption.needAttribute("missing").isEmpty)
+    }
+
+    "classesMultilineWhitespace" - {
+      val div = dom.document.createElement("div")
+      div.setAttribute("class", "alpha\n  beta\tgamma")
+      assertEq(DomZipperJs(div).classes, Set("alpha", "beta", "gamma"))
+    }
+
+    "scrubHtmlAndComonadAndConsistency" - {
+      val div = dom.document.createElement("div")
+      div.innerHTML = "<span>hello</span>"
+      val z = DomZipperJs(div)
+
+      assertEq(z.scrubHtml(_.replace("hello", "world"))("span").outerHTML, "<span>world</span>")
+
+      val sp = z("span")
+      assertEq(sp.map(_.textContent).extract, "hello")
+      assertEq(sp.map(_.textContent).unmap.extract.textContent, "hello")
+      assertEq(sp.extend(_.tagName.toLowerCase).extract, "span")
+      assertEq(sp.duplicate.extract.innerText, "hello")
+      assertEq(sp.prepare(_.innerText)(), "hello")
+
+      val zOpt = DomZipperJs.failToOption(div)
+      assertEq(zOpt.ensureConsistency(_.innerText), Some("hello"))
+      val inconsistent = zOpt.ensureConsistency { d =>
+        div.firstElementChild.textContent = "mutated"
+        d.innerText
+      }
+      assertEq(inconsistent, None)
+    }
+
+    "domAsAndDomsAs" - {
+      val div = dom.document.createElement("div")
+      div.innerHTML = """<input id="i" value="v"><button id="b">B</button><textarea id="t">T</textarea>"""
+      val z = DomZipperJs(div)
+      assertEq(z("#i").domAsInput.value, "v")
+      assertEq(z("#b").domAsButton.textContent, "B")
+      assertEq(z("#t").domAsTextArea.value, "T")
+      assertEq(z("#i").domAsHtml.id, "i")
+      assertEq(z.collect1n("input").domsAsInput.map(_.id), Vector("i"))
+      assertEq(z.collect1n("button").domsAsButton.map(_.id), Vector("b"))
+      assertEq(z.collect1n("textarea").domsAsTextArea.map(_.id), Vector("t"))
+      assertEq(z.collect1n("input").domsAsHtml.map(_.id), Vector("i"))
+      assert(z("#b").failToOption.domAsInput.isEmpty)
+      assert(z("#i").failToOption.domAsButton.isEmpty)
+      assert(z("#i").failToOption.domAsTextArea.isEmpty)
+    }
+
+    "rootBodyAndThrowErrors" - {
+      assert($.exists("form"))
+      assertEq(DomZipperJs.root.tagName.toLowerCase, "html")
+      assertEq(DomZipperJs.body.tagName.toLowerCase, "body")
+      val z = $.failToOption.throwErrors
+      intercept[DomZipperException] {
+        z("nonexistent")
+        ()
+      }
+      ()
+    }
+
   }
 }

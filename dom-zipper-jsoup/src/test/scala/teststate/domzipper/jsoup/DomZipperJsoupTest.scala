@@ -10,7 +10,7 @@ import org.jsoup.Jsoup
 import scala.collection.mutable.ListBuffer
 import teststate.domzipper.DomZipper.{CssSelResult, Layer}
 import teststate.domzipper.jsoup.Exports._
-import teststate.domzipper.{DomZipper, DomZipperBase, DomZippersFastAndSlow, ErrorHandler}
+import teststate.domzipper.{DomZipper, DomZipperBase, DomZipperException, DomZippersFastAndSlow, ErrorHandler}
 import utest._
 
 object DomZipperJsoupTest extends TestSuite {
@@ -852,6 +852,113 @@ object DomZipperJsoupTest extends TestSuite {
         assertEq(slowOpt("span").map(_.dom().innerText), Some("hi"))
         assertEq(queries.toList, List("missing", "span"))
       }
+    }
+
+    "disabledAndEnabled" - {
+      val z = DomZipperJsoup.parseBody(
+        """<form>
+          |  <input id="e1" type="text">
+          |  <input id="d1" type="text" disabled>
+          |  <button id="e2">Go</button>
+          |  <button id="d2" disabled="disabled">Stop</button>
+          |</form>""".stripMargin)
+      assertEq(z("#e1").disabled, false)
+      assertEq(z("#e1").enabled, true)
+      assertEq(z("#d1").disabled, true)
+      assertEq(z("#d1").enabled, false)
+      assertEq(z("#e2").disabled, false)
+      assertEq(z("#e2").enabled, true)
+      assertEq(z("#d2").disabled, true)
+      assertEq(z("#d2").enabled, false)
+    }
+
+    "predicateQueries" - {
+      "applyMatch" - assertEq($("h3", _.innerText == "HI").outerHTML, "<h3>HI</h3>")
+      "applyNoMatch" - assert($.failToOption("h3", _.innerText == "NOPE").isEmpty)
+      "applyMultipleMatch" - assert($.failToOption("h3", _.innerText.startsWith("EH")).isEmpty)
+
+      "childMatch" - assertEq($("form").child("h3", _.innerText == "HI").outerHTML, "<h3>HI</h3>")
+      "childIgnoresGrandchild" - assert($("form").failToOption.child("h3", _.innerText == "EH??").isEmpty)
+      "childMultipleMatch" - assert($("form").failToOption.child("div", _.exists("h3")).isEmpty)
+
+      "findMatch" - assertEq($.find("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
+      "findNoMatch" - assertEq($.find("h3", _.innerText == "NOPE").map(_.outerHTML), None)
+      "findMultipleMatch" - assert($.failToOption.find("h3", _.innerText.startsWith("EH")).isEmpty)
+
+      "findChildMatch" - assertEq($("form").findChild("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
+      "findChildIgnoresGrandchild" - assertEq($("form").findChild("h3", _.innerText == "EH??").map(_.outerHTML), None)
+      "findChildMultipleMatch" - assert($("form").failToOption.findChild("div", _.exists("h3")).isEmpty)
+    }
+
+    "countAndExists" - {
+      assertEq($.count("h3"), 3)
+      assertEq($.count("pre"), 0)
+      assert($.exists("h3"))
+      assert(!$.exists("pre"))
+      assert($.exists("h3", _.innerText == "HI"))
+      assert(!$.exists("h3", _.innerText == "NOPE"))
+    }
+
+    "childrenCommaAndContainers" - {
+      assertEq($("form").children0n("select, h3").map(_.tagName.toLowerCase), Vector("select", "select", "h3"))
+      assertEq($("form").children01("h3").map(_.innerText), Some("HI"))
+      assertEq($("form").children01("pre").map(_.innerText), None)
+      assert($("form").failToOption.children01("select").zippers.isEmpty)
+      assertEq($("form").children0n("pre").size, 0)
+      assertEq($("form").children0n("input").size, 0)
+      assert($("form").failToOption.child("input").isEmpty)
+      assertEq($("form").children0n("div > h3").size, 0)
+    }
+
+    "attributes" - {
+      assertEq(name.getAttribute("name"), Some("user_name"))
+      assertEq(name.getAttribute("missing"), None)
+      assertEq(name.needAttribute("name"), "user_name")
+      assert(name.failToOption.needAttribute("missing").isEmpty)
+    }
+
+    "classesMultilineWhitespace" - {
+      val z = DomZipperJsoup.parseBody("""<div class="alpha&#10;  beta&#9;gamma">x</div>""")
+      assertEq(z("div").classes, Set("alpha", "beta", "gamma"))
+    }
+
+    "scrubHtmlMethod" - {
+      val z = DomZipperJsoup.parseBody("<div>hello</div>").scrubHtml(_.replace("hello", "world"))
+      assertEq(z("div").outerHTML, "<div>world</div>")
+    }
+
+    "storeAndComonadOps" - {
+      val mapped = name.map(_.innerText)
+      assertEq(mapped.extract, "")
+      val z = $("h3", _.innerText == "HI")
+      val m = z.map(_.innerText)
+      assertEq(m.extract, "HI")
+      assertEq(m.map(_.toLowerCase).extract, "hi")
+      assertEq(m.unmap.extract.innerText, "HI")
+      assertEq(z.extend(_.tagName).extract, "h3")
+      assertEq(z.duplicate.extract.innerText, "HI")
+      val prepared = z.prepare(_.innerText)
+      assertEq(prepared(), "HI")
+    }
+
+    "ensureConsistency" - {
+      val doc = Jsoup.parse("<div><h3>Before</h3></div>")
+      val z = DomZipperJsoup.failToOption(doc)
+      assertEq(z.ensureConsistency(_.innerText), Some("Before"))
+      val failed = z.ensureConsistency { d =>
+        doc.selectFirst("h3").text("After")
+        d.innerText
+      }
+      assertEq(failed, None)
+    }
+
+    "throwErrors" - {
+      val z = $.failToOption.throwErrors
+      intercept[DomZipperException] {
+        z("nonexistent")
+        ()
+      }
+      ()
     }
 
   }

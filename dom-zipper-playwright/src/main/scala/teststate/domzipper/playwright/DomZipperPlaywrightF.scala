@@ -78,10 +78,10 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
     new DomZipperPlaywrightF(layers, peek)($, h, g)
 
   override protected def rawChildren: CssSelResult[Dom] =
-    rawChildren("*")
+    dom.locator("css=:scope > *").all().asScala.toVector
 
   override protected def rawChildren(sel: String): CssSelResult[Dom] =
-    dom.locator("css=>" + sel).all().asScala.toVector
+    dom.locator("css=:scope > :is(" + sel + ")").all().asScala.toVector
 
   override protected def _parent: F[Dom] = {
     val p = dom.locator("xpath=..")
@@ -104,13 +104,14 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
     dom.innerText()
 
   override def value: F[String] =
-    Option(dom.getAttribute("value")) orFail enrichErr(s".value failed on <$tagName>.")
+    Option(dom.evaluate("el => el.value == null ? null : String(el.value)"))
+      .map(_.toString) orFail enrichErr(s".value failed on <$tagName>.")
 
   override def checked: F[Boolean] =
-    F pass dom.isChecked()
+    F.attempt(dom.isChecked())
 
   override def disabled: F[Boolean] =
-    F pass dom.isDisabled()
+    F.attempt(dom.isDisabled())
 
   override def classes: Set[String] =
     dom.getAttribute("class") match {
