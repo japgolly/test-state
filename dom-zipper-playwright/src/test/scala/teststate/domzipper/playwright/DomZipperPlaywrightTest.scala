@@ -2,6 +2,7 @@ package teststate.domzipper.playwright
 
 import com.microsoft.playwright._
 import japgolly.microlibs.testutil.TestUtil._
+import teststate.domzipper.DomZipperException
 import utest._
 
 /*
@@ -132,6 +133,148 @@ object DomZipperPlaywrightTest extends TestSuite {
       val Left(err) = $("form").failToEither.value
       assertContains(err, "DESC:")
       assertContains(err, "HTML:")
+    }
+
+    "disabledAndEnabled" - {
+      assertEq(name.disabled, false)
+      assertEq(name.enabled, true)
+      assertEq($("#disabled-input").disabled, true)
+      assertEq($("#disabled-input").enabled, false)
+      assertEq($("#enabled-btn").disabled, false)
+      assertEq($("#enabled-btn").enabled, true)
+      assertEq($("#disabled-btn").disabled, true)
+      assertEq($("#disabled-btn").enabled, false)
+
+      page.evaluate("() => { document.querySelector('#enabled-btn').disabled = true }")
+      try {
+        assertEq($("#enabled-btn").disabled, true)
+        assertEq($("#enabled-btn").enabled, false)
+      } finally {
+        page.evaluate("() => { document.querySelector('#enabled-btn').disabled = false }")
+        ()
+      }
+    }
+
+    "valueControlsAndLive" - {
+      assertEq($("#no-val-attr").value, "")
+      assertEq($("#notes").value, "hello")
+      assertEq($("select", 1 of 2).value, "saab")
+      assertEq($("#enabled-btn").value, "ok")
+
+      val n = name
+      n.dom.fill("Bob Loblaw Jr")
+      try
+        assertEq(n.value, "Bob Loblaw Jr")
+      finally
+        n.dom.fill("Bob Loblaw")
+    }
+
+    "checkedLiveAndRadio" - {
+      assertEq($("input[type=radio]", 1 of 2).checked, true)
+      assertEq($("input[type=radio]", 2 of 2).checked, false)
+
+      val cb = $("input[type=checkbox]", 1 of 2)
+      assertEq(cb.checked, true)
+      cb.dom.uncheck()
+      try
+        assertEq(cb.checked, false)
+      finally
+        cb.dom.check()
+
+      assertEq($("form").failToOption.checked, None)
+      assert($("form").failToEither.checked.isLeft)
+    }
+
+    "predicateQueries" - {
+      "applyMatch" - assertEq($("h3", _.innerText == "HI").outerHTML, "<h3>HI</h3>")
+      "applyNoMatch" - assert($.failToOption("h3", _.innerText == "NOPE").isEmpty)
+      "applyMultipleMatch" - assert($.failToOption("h3", _.innerText.startsWith("EH")).isEmpty)
+
+      "childMatch" - assertEq($("form").child("h3", _.innerText == "HI").outerHTML, "<h3>HI</h3>")
+      "childIgnoresGrandchild" - assert($("form").failToOption.child("h3", _.innerText == "EH??").isEmpty)
+      "childMultipleMatch" - assert($("form").failToOption.child("div", _.exists("h3")).isEmpty)
+
+      "findMatch" - assertEq($.find("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
+      "findNoMatch" - assertEq($.find("h3", _.innerText == "NOPE").map(_.outerHTML), None)
+      "findMultipleMatch" - assert($.failToOption.find("h3", _.innerText.startsWith("EH")).isEmpty)
+
+      "findChildMatch" - assertEq($("form").findChild("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
+      "findChildIgnoresGrandchild" - assertEq($("form").findChild("h3", _.innerText == "EH??").map(_.outerHTML), None)
+      "findChildMultipleMatch" - assert($("form").failToOption.findChild("div", _.exists("h3")).isEmpty)
+    }
+
+    "countAndExists" - {
+      assertEq($.count("h3"), 3)
+      assertEq($.count("pre"), 0)
+      assert($.exists("h3"))
+      assert(!$.exists("pre"))
+      assert($.exists("h3", _.innerText == "HI"))
+      assert(!$.exists("h3", _.innerText == "NOPE"))
+    }
+
+    "editables" - {
+      val extra = $("#extra")
+      assertEq(extra.editables0n.map(_.getAttribute("id")), Vector(Some("no-val-attr"), Some("notes")))
+      assertEq(extra.editables1n.map(_.getAttribute("id")), Vector(Some("no-val-attr"), Some("notes")))
+      assertEq($("div.name").editables01.map(_.getAttribute("id")), Some(Some("name")))
+    }
+
+    "classesMultilineWhitespace" - {
+      assertEq($("#multiline-class").classes, Set("alpha", "beta", "gamma"))
+    }
+
+    "matchesInvalidSelector" - {
+      assertEq($("form").failToOption.matches("form"), Some(true))
+      assertEq($("form").failToOption.matches("div >"), None)
+      assert($("form").failToEither.matches("div >").isLeft)
+    }
+
+    "childrenCommaAndContainers" - {
+      assertEq($("form").children0n("select, h3").map(_.tagName.toLowerCase), Vector("select", "select", "h3"))
+      assertEq($("form").children01("h3").map(_.innerText), Some("HI"))
+      assertEq($("form").children01("pre").map(_.innerText), None)
+      assert($("form").failToOption.children01("select").zippers.isEmpty)
+      assertEq($("form").children0n("input").size, 0)
+      assert($("form").failToOption.child("input").isEmpty)
+      assertEq($("form").children0n("div > h3").size, 0)
+    }
+
+    "attributes" - {
+      assertEq(name.getAttribute("name"), Some("user_name"))
+      assertEq(name.getAttribute("missing"), None)
+      assertEq(name.needAttribute("name"), "user_name")
+      assert(name.failToOption.needAttribute("missing").isEmpty)
+    }
+
+    "bodyScrubConsistencyAndThrowErrors" - {
+      assertEq(DomZipperPlaywright.body(page).classes, Set("haha"))
+      assertEq($("h3", _.innerText == "HI").scrubHtml(_.replace("HI", "BYE")).outerHTML, "<h3>BYE</h3>")
+
+      intercept[java.lang.AssertionError] {
+        DomZipperPlaywright("multi", page.locator("css=h3"))
+        ()
+      }
+
+      val zOpt = DomZipperPlaywright.failToOption.body(page)
+      assertEq(zOpt.ensureConsistency(_("#multiline-class").map(_.innerText)), Some(Some("text")))
+      val inconsistent =
+        try {
+          zOpt.ensureConsistency { d =>
+            page.evaluate("() => { document.querySelector('#multiline-class').textContent = 'changed' }")
+            d("#multiline-class").map(_.innerText)
+          }
+        } finally {
+          page.evaluate("() => { document.querySelector('#multiline-class').textContent = 'text' }")
+          ()
+        }
+      assertEq(inconsistent, None)
+
+      val zThrow = $.failToOption.throwErrors
+      intercept[DomZipperException] {
+        zThrow("nonexistent")
+        ()
+      }
+      ()
     }
 
   }

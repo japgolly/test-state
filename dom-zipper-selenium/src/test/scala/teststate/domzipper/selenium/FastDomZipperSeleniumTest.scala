@@ -7,6 +7,7 @@ import cats.instances.vector._
 import japgolly.microlibs.testutil.TestUtil._
 import java.time.Duration
 import org.openqa.selenium.chrome.{ChromeDriver, ChromeOptions}
+import teststate.domzipper.DomZipperException
 import teststate.domzipper.selenium.Exports._
 import utest._
 
@@ -195,6 +196,118 @@ object FastDomZipperSeleniumTest extends TestSuite {
         z.outerHTML
         assertEq(calls, 1)
       }
+    }
+
+    "disabledAndEnabled" - {
+      assertEq(name.disabled, false)
+      assertEq(name.enabled, true)
+      assertEq($("#disabled-input").disabled, true)
+      assertEq($("#disabled-input").enabled, false)
+      assertEq($("#enabled-btn").disabled, false)
+      assertEq($("#disabled-btn").disabled, true)
+
+      // Live mutation proves disabled delegates to slow Selenium backend
+      driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = true")
+      try {
+        assertEq($("#enabled-btn").disabled, true)
+        assertEq($("#enabled-btn").enabled, false)
+      } finally {
+        driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = false")
+        ()
+      }
+    }
+
+    "valueControls" - {
+      assertEq($("#no-val-attr").value, "")
+      assertEq($("#notes").value, "hello")
+      assertEq($("select", 1 of 2).value, "saab")
+      assertEq($("#enabled-btn").value, "ok")
+    }
+
+    "predicateQueries" - {
+      "applyMatch" - assertEq($("h3", _.innerText == "HI").outerHTML, "<h3>HI</h3>")
+      "applyNoMatch" - assert($.failToOption("h3", _.innerText == "NOPE").isEmpty)
+      "applyMultipleMatch" - assert($.failToOption("h3", _.innerText.startsWith("EH")).isEmpty)
+
+      "childMatch" - assertEq($("form").child("h3", _.innerText == "HI").outerHTML, "<h3>HI</h3>")
+      "childIgnoresGrandchild" - assert($("form").failToOption.child("h3", _.innerText == "EH??").isEmpty)
+
+      "findMatch" - assertEq($.find("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
+      "findNoMatch" - assertEq($.find("h3", _.innerText == "NOPE").map(_.outerHTML), None)
+      "findMultipleMatch" - assert($.failToOption.find("h3", _.innerText.startsWith("EH")).isEmpty)
+
+      "findChildMatch" - assertEq($("form").findChild("h3", _.innerText == "HI").map(_.outerHTML), Some("<h3>HI</h3>"))
+      "findChildIgnoresGrandchild" - assertEq($("form").findChild("h3", _.innerText == "EH??").map(_.outerHTML), None)
+    }
+
+    "countAndExists" - {
+      assertEq($.count("h3"), 3)
+      assertEq($.count("pre"), 0)
+      assert($.exists("h3"))
+      assert(!$.exists("pre"))
+      assert($.exists("h3", _.innerText == "HI"))
+      assert(!$.exists("h3", _.innerText == "NOPE"))
+    }
+
+    "editables" - {
+      val extra = $("#extra")
+      assertEq(extra.editables0n.map(_.getAttribute("id")), Vector(Some("no-val-attr"), Some("notes")))
+      assertEq(extra.editables1n.map(_.getAttribute("id")), Vector(Some("no-val-attr"), Some("notes")))
+      assertEq($("div.name").editables01.map(_.getAttribute("id")), Some(Some("name")))
+    }
+
+    "classesMultilineWhitespace" - {
+      assertEq($("#multiline-class").classes, Set("alpha", "beta", "gamma"))
+    }
+
+    "matchesInvalidSelector" - {
+      assertEq($("form").failToOption.matches("form"), Some(true))
+      assertEq($("form").failToOption.matches("div >"), None)
+      assert($("form").failToEither.matches("div >").isLeft)
+    }
+
+    "childrenComma" - {
+      assertEq($("form").children0n("select, h3").map(_.tagName.toLowerCase), Vector("select", "select", "h3"))
+      assertEq($("form").children0n("input").size, 0)
+      assert($("form").failToOption.child("input").isEmpty)
+      assertEq($("form").children0n("div > h3").size, 0)
+    }
+
+    "attributes" - {
+      assertEq(name.getAttribute("name"), Some("user_name"))
+      assertEq(name.getAttribute("missing"), None)
+      assertEq(name.needAttribute("name"), "user_name")
+      assert(name.failToOption.needAttribute("missing").isEmpty)
+    }
+
+    "failByAndParentAndConsistency" - {
+      assert($.failToOption.parent.isEmpty)
+      assert($.failToEither.parent.isLeft)
+      assert($.failToOption("nonexistent").isEmpty)
+      assert($.failToEither("nonexistent").isLeft)
+      assertEq($.slowOnly().failToOption("nonexistent").isEmpty, true)
+      assertEq($.slowOnly().failToOption("#name").flatMap(_.value), Some("Bob Loblaw"))
+
+      val zOpt = FastDomZipperSelenium.failToOption.body(driver)
+      assertEq(zOpt.ensureConsistency(_("#multiline-class").map(_.innerText)), Some(Some("text")))
+      val inconsistent =
+        try {
+          zOpt.ensureConsistency { d =>
+            driver.executeJsOrThrow("document.querySelector('#multiline-class').textContent = 'changed'")
+            d("#multiline-class").map(_.innerText)
+          }
+        } finally {
+          driver.executeJsOrThrow("document.querySelector('#multiline-class').textContent = 'text'")
+          ()
+        }
+      assertEq(inconsistent, None)
+
+      val zThrow = $.failToOption.throwErrors
+      intercept[DomZipperException] {
+        zThrow("nonexistent")
+        ()
+      }
+      ()
     }
   }
 }
