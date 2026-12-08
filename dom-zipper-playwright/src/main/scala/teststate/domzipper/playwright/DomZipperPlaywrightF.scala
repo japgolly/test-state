@@ -64,6 +64,7 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
        => true
@@ -121,4 +122,9 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
 
   override def tagName =
     dom.evaluate("el => el.tagName").asInstanceOf[String]
+
+  override def readOnly: F[Boolean] =
+    Option(dom.evaluate("el => el.readOnly == null ? null : el.readOnly"))
+      .map(_.asInstanceOf[Boolean])
+      .orFail(enrichErr(s".value failed on <$tagName>."))
 }

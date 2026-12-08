@@ -166,6 +166,35 @@ object DomZipperSeleniumTest extends TestSuite {
       }
     }
 
+    "readOnly" - {
+      assertEq(name.readOnly, false)
+      assertEq($("#readonly-input").readOnly, true)
+      assertEq($("#notes").readOnly, false)
+      assertEq($("#readonly-notes").readOnly, true)
+
+      driver.executeJsOrThrow("document.querySelector('#name').readOnly = true; document.querySelector('#notes').readOnly = true")
+      try {
+        assertEq(name.readOnly, true)
+        assertEq($("#notes").readOnly, true)
+      } finally {
+        driver.executeJsOrThrow("document.querySelector('#name').readOnly = false; document.querySelector('#notes').readOnly = false")
+        ()
+      }
+
+      assert($("form").failToOption.readOnly.isEmpty)
+      assert($("#multiline-class").failToOption.readOnly.isEmpty)
+      assert($("select", 1 of 2).failToOption.readOnly.isEmpty)
+      assert($("#enabled-btn").failToOption.readOnly.isEmpty)
+      val Left(err) = $("form").failToEither.readOnly
+      assertContains(err, "DESC:")
+      assertContains(err, "HTML:")
+      intercept[DomZipperException] {
+        $("form").readOnly
+        ()
+      }
+      ()
+    }
+
     "valueControlsAndLive" - {
       assertEq($("#no-val-attr").value, "")
       assertEq($("#notes").value, "hello")

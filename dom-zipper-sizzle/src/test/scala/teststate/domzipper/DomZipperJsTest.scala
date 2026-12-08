@@ -282,6 +282,48 @@ object DomZipperJsTest extends TestSuite {
       assert(z.failToEither.disabled.isLeft)
     }
 
+    "readOnly" - {
+      val div = dom.document.createElement("div")
+      div.innerHTML =
+        """<form>
+          |  <input id="e1" type="text">
+          |  <input id="r1" type="text" readonly>
+          |  <input id="r2" type="text" readonly="readonly">
+          |  <textarea id="t1">hello</textarea>
+          |  <textarea id="t2" readonly>fixed</textarea>
+          |  <select id="s1"><option>a</option></select>
+          |  <button id="b1">Go</button>
+          |</form>""".stripMargin
+      val z = DomZipperJs(div)
+      assertEq(z("#e1").readOnly, false)
+      assertEq(z("#r1").readOnly, true)
+      assertEq(z("#r2").readOnly, true)
+      assertEq(z("#t1").readOnly, false)
+      assertEq(z("#t2").readOnly, true)
+
+      // Live mutation
+      z("#e1").domAsInput.readOnly = true
+      assertEq(z("#e1").readOnly, true)
+      z("#t1").domAsTextArea.readOnly = true
+      assertEq(z("#t1").readOnly, true)
+      z("#t2").domAsTextArea.readOnly = false
+      assertEq(z("#t2").readOnly, false)
+
+      // Non-readonly elements fail cleanly via ErrorHandler
+      assertEq(z.failToOption.readOnly, None)
+      assertEq(z("form").failToOption.readOnly, None)
+      assertEq(z("#s1").failToOption.readOnly, None)
+      assertEq(z("#b1").failToOption.readOnly, None)
+      val Left(err) = z("form").failToEither.readOnly
+      assertContains(err, "DESC:")
+      assertContains(err, "HTML:")
+      intercept[DomZipperException] {
+        z("form").readOnly
+        ()
+      }
+      ()
+    }
+
     "valueLiveAndControls" - {
       val div = dom.document.createElement("div")
       div.innerHTML =
