@@ -2,6 +2,7 @@ package teststate.domzipper
 
 import org.scalajs.dom
 import org.scalajs.dom.html
+import scala.annotation.tailrec
 import scala.reflect.ClassTag
 import scala.scalajs.js
 import teststate.domzipper.DomZipper.{CssSelResult, Layer}
@@ -31,6 +32,43 @@ object DomZipperJsF {
 
   private val rootDomFn: DomZipperBase.Layers[Dom] => Dom =
     _.latest.dom
+
+  private def parentElement(el: dom.Element): dom.Element =
+    el.parentNode match {
+      case e: dom.Element => e
+      case _              => null
+    }
+
+  @tailrec
+  private def isAriaDisabled(cur: dom.Element): Boolean =
+    if (cur == null) false
+    else Option(cur.getAttribute("aria-disabled")).map(_.trim.toLowerCase) match {
+      case Some("true")  => true
+      case Some("false") => false
+      case _             => isAriaDisabled(parentElement(cur))
+    }
+
+  @tailrec
+  private def isInDisabledFieldset(child: dom.Element, parent: dom.Element): Boolean =
+    if (parent == null) false
+    else if (parent.tagName.equalsIgnoreCase("FIELDSET") &&
+             (parent.hasAttribute("disabled") || parent.asInstanceOf[js.Dynamic].disabled.asInstanceOf[Any] == true)) {
+      val firstLegend = parent.children.iterator.find(_.tagName.equalsIgnoreCase("LEGEND"))
+      if (firstLegend.contains(child))
+        isInDisabledFieldset(parent, parentElement(parent))
+      else
+        true
+    } else
+      isInDisabledFieldset(parent, parentElement(parent))
+
+  @tailrec
+  private def isContentEditableAttr(cur: dom.Element): Boolean =
+    if (cur == null) false
+    else Option(cur.getAttribute("contenteditable")).map(_.trim.toLowerCase) match {
+      case Some("" | "true" | "plaintext-only") => true
+      case Some("false")                        => false
+      case _                                    => isContentEditableAttr(parentElement(cur))
+    }
 
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
 
@@ -71,6 +109,7 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.Editable
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
@@ -138,6 +177,35 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
 
   override def readOnly: F[Boolean] =
     dynamicMethod[Boolean](_.readOnly) orFail enrichErr(s".readOnly failed on $dom.")
+
+  override def editable: F[Boolean] = {
+    def isDisabledCtrl: Boolean =
+      dynamicMethod[Boolean](_.disabled).getOrElse(false) ||
+        DomZipperJsF.isInDisabledFieldset(dom, DomZipperJsF.parentElement(dom)) ||
+        DomZipperJsF.isAriaDisabled(dom)
+    def isAriaReadOnly: Boolean =
+      Option(dom.getAttribute("aria-readonly")).exists(_.trim.equalsIgnoreCase("true"))
+
+    dom.tagName.toUpperCase match {
+      case "INPUT" | "TEXTAREA" =>
+        val isReadOnly = dynamicMethod[Boolean](_.readOnly).getOrElse(false) || isAriaReadOnly
+        F pass (!isDisabledCtrl && !isReadOnly)
+      case "SELECT" =>
+        F pass (!isDisabledCtrl && !isAriaReadOnly)
+      case _ =>
+        val role = Option(dom.getAttribute("role")).fold("")(_.trim.toLowerCase)
+        if (DomZipper.AriaEditableRoles.contains(role))
+          F pass (!DomZipperJsF.isAriaDisabled(dom) && !isAriaReadOnly)
+        else {
+          val contentEditable = dynamicMethod[Boolean](_.isContentEditable)
+            .getOrElse(DomZipperJsF.isContentEditableAttr(dom))
+          if (contentEditable)
+            F pass true
+          else
+            F fail enrichErr(s".editable failed on $dom.")
+        }
+    }
+  }
 
   override protected def _ancestor(sel: String): Option[Dom] =
     Option(dom.closest(sel))

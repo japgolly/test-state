@@ -184,6 +184,68 @@ object DomZipperPlaywrightTest extends TestSuite {
       ()
     }
 
+    "editable" - {
+      "input" - {
+        assertEq(name.editable, true)
+        assertEq($("#disabled-input").editable, false)
+        assertEq($("#readonly-input").editable, false)
+      }
+      "textarea" - {
+        assertEq($("#notes").editable, true)
+        assertEq($("#readonly-notes").editable, false)
+      }
+      "select" - {
+        val sel = $("select", 2 of 2)
+        assertEq(sel.editable, true)
+        sel.dom.evaluate("el => { el.disabled = true }")
+        try
+          assertEq(sel.editable, false)
+        finally {
+          sel.dom.evaluate("el => { el.disabled = false }")
+          ()
+        }
+      }
+      "fieldsetDisabled" - {
+        assertEq($("#fs-disabled-input").editable, false)
+        assertEq($("#fs-legend-input").editable, true)
+      }
+      "contentEditable" - {
+        assertEq($("#ce-true").editable, true)
+        assertEq($("#ce-child").editable, true)
+        assertEq($("#ce-aria-disabled").editable, true)
+        assertEq($("#ce-role-disabled").editable, false)
+        assert($("#ce-false").failToOption.editable.isEmpty)
+      }
+      "ariaRole" - {
+        assertEq($("#aria-tb").editable, true)
+        assertEq($("#aria-tb-ro").editable, false)
+        assertEq($("#aria-tb-dis").editable, false)
+      }
+      "live" - {
+        page.evaluate("() => { document.querySelector('#name').readOnly = true; document.querySelector('#notes').disabled = true }")
+        try {
+          assertEq(name.editable, false)
+          assertEq($("#notes").editable, false)
+        } finally {
+          page.evaluate("() => { document.querySelector('#name').readOnly = false; document.querySelector('#notes').disabled = false }")
+          ()
+        }
+      }
+      "nonEditable" - {
+        assert($("form").failToOption.editable.isEmpty)
+        assert($("#multiline-class").failToOption.editable.isEmpty)
+        assert($("#enabled-btn").failToOption.editable.isEmpty)
+        val Left(err) = $("form").failToEither.editable
+        assertContains(err, "DESC:")
+        assertContains(err, "HTML:")
+        intercept[DomZipperException] {
+          $("form").editable
+          ()
+        }
+        ()
+      }
+    }
+
     "ancestor" - {
       def eh = $("form").child("div", 3 of 3)("h3")
 

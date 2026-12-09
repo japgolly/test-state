@@ -2,7 +2,9 @@ package teststate.domzipper.jsoup
 
 import java.util.regex.Pattern
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
+import org.jsoup.nodes.{Document, Element}
+import scala.annotation.tailrec
+import scala.jdk.CollectionConverters._
 import teststate.domzipper.DomZipper.{CssSelResult, Layer}
 import teststate.domzipper.ErrorHandler.ErrorHandlerOptionOps
 import teststate.domzipper._
@@ -24,8 +26,52 @@ object DomZipperJsoupF {
   private val startsWithBodyTag =
     Pattern.compile("^\\s*<body(?:\\s|>|/)", Pattern.CASE_INSENSITIVE)
 
+  @tailrec
+  private def isAriaDisabled(cur: Element): Boolean =
+    cur match {
+      case null | _: Document => false
+      case _ =>
+        if (cur.hasAttr("aria-disabled"))
+          cur.attr("aria-disabled").trim.toLowerCase match {
+            case "true"  => true
+            case "false" => false
+            case _       => isAriaDisabled(cur.parent())
+          }
+        else
+          isAriaDisabled(cur.parent())
+    }
+
+  @tailrec
+  private def isInDisabledFieldset(child: Element, parent: Element): Boolean =
+    parent match {
+      case null | _: Document => false
+      case _ =>
+        if (parent.tagName.equalsIgnoreCase("fieldset") && parent.hasAttr("disabled")) {
+          val firstLegend = parent.children().asScala.find(_.tagName.equalsIgnoreCase("legend"))
+          if (firstLegend.contains(child))
+            isInDisabledFieldset(parent, parent.parent())
+          else
+            true
+        } else
+          isInDisabledFieldset(parent, parent.parent())
+    }
+
+  @tailrec
+  private def isContentEditable(cur: Element): Boolean =
+    cur match {
+      case null | _: Document => false
+      case _ =>
+        if (cur.hasAttr("contenteditable"))
+          cur.attr("contenteditable").trim.toLowerCase match {
+            case "" | "true" | "plaintext-only" => true
+            case "false"                        => false
+            case _                              => isContentEditable(cur.parent())
+          }
+        else
+          isContentEditable(cur.parent())
+    }
+
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
-    import org.jsoup.nodes.Element
 
     def apply(name: String, e: Element)(implicit scrub: HtmlScrub): DomZipperJsoupF[F, Dom] =
       new DomZipperJsoupF(DomZipperBase.Layers init Layer(name, "", JsoupElement(e)), rootDomFn)
@@ -77,6 +123,7 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.Editable
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
@@ -147,6 +194,28 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
       case "INPUT" | "TEXTAREA" => F pass dom.attr("readonly").nonEmpty
       case tag                  => F fail enrichErr(s".readOnly failed on <$tag>.")
     }
+
+  override def editable: F[Boolean] = {
+    val el = dom.underlying
+    val isAriaReadOnly = el.attr("aria-readonly").trim.equalsIgnoreCase("true")
+    dom.getTagName.toUpperCase match {
+      case "INPUT" | "TEXTAREA" =>
+        val isDisabled = el.hasAttr("disabled") || DomZipperJsoupF.isInDisabledFieldset(el, el.parent()) || DomZipperJsoupF.isAriaDisabled(el)
+        val isReadOnly = el.hasAttr("readonly") || isAriaReadOnly
+        F pass (!isDisabled && !isReadOnly)
+      case "SELECT" =>
+        val isDisabled = el.hasAttr("disabled") || DomZipperJsoupF.isInDisabledFieldset(el, el.parent()) || DomZipperJsoupF.isAriaDisabled(el)
+        F pass (!isDisabled && !isAriaReadOnly)
+      case _ =>
+        val role = el.attr("role").trim.toLowerCase
+        if (DomZipper.AriaEditableRoles.contains(role))
+          F pass (!DomZipperJsoupF.isAriaDisabled(el) && !isAriaReadOnly)
+        else if (DomZipperJsoupF.isContentEditable(el))
+          F pass true
+        else
+          F fail enrichErr(s".editable failed on <${dom.getTagName}>.")
+    }
+  }
 
   override protected def _ancestor(sel: String): Option[Dom] =
     Option(dom.underlying.closest(sel)).map(JsoupElement.apply)

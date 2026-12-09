@@ -284,6 +284,15 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
   def readOnly: F[Boolean]
 
   /**
+   * Checks whether the element is editable (enabled and not read-only) for form controls (`<input>`, `<textarea>`,
+   * `<select>`), `[contenteditable]` elements, and ARIA editable roles.
+   * Fails if the DOM type doesn't support editability.
+   *
+   * @since 3.3.0
+   */
+  def editable: F[Boolean]
+
+  /**
    * Traverses the element and its parents (heading toward the document root) until it finds a node that matches the
    * specified CSS selector.
    *
@@ -535,6 +544,9 @@ object DomZipper {
     /** The capability to check whether the element is disabled. */
     case object Disabled extends Capability
 
+    /** The capability to check whether the element is editable. */
+    case object Editable extends Capability
+
     /** The capability to check whether a field's readOnly property. */
     case object ReadOnly extends Capability
 
@@ -545,6 +557,13 @@ object DomZipper {
     case object Value extends Capability
 
     val all: List[Capability] =
-      Checked :: Disabled :: ReadOnly :: Selected :: Value :: Nil
+      Checked :: Disabled :: Editable :: ReadOnly :: Selected :: Value :: Nil
   }
+
+  private[domzipper] val AriaEditableRoles: Set[String] =
+    Set(
+      "checkbox", "combobox", "grid", "gridcell", "listbox", "radiogroup",
+      "slider", "spinbutton", "textbox", "columnheader", "rowheader",
+      "searchbox", "switch", "treegrid"
+    )
 }

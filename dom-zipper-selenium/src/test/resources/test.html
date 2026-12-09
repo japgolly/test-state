@@ -49,6 +49,20 @@
     <textarea id="readonly-notes" readonly>fixed</textarea>
   </section>
 
+  <section id="editable-section">
+    <fieldset disabled>
+      <legend><input id="fs-legend-input" type="text"></legend>
+      <input id="fs-disabled-input" type="text">
+    </fieldset>
+    <div id="ce-true" contenteditable="true"><span id="ce-child">hi</span></div>
+    <div id="ce-false" contenteditable="false">no</div>
+    <div id="ce-aria-disabled" contenteditable="true" aria-disabled="true">still editable</div>
+    <div id="ce-role-disabled" contenteditable="true" role="textbox" aria-disabled="true">nope</div>
+    <div id="aria-tb" role="textbox">ok</div>
+    <div id="aria-tb-ro" role="textbox" aria-readonly="true">ro</div>
+    <div id="aria-tb-dis" role="textbox" aria-disabled="true">dis</div>
+  </section>
+
   <script>document.querySelector("#contactChoice1").checked=true</script>
 
 </body>

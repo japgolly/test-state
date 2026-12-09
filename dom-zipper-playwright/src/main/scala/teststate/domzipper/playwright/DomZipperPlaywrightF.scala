@@ -2,6 +2,7 @@ package teststate.domzipper.playwright
 
 import com.microsoft.playwright._
 import scala.jdk.CollectionConverters._
+import scala.util.control.NonFatal
 import teststate.domzipper.DomZipper.{CssSelResult, Layer}
 import teststate.domzipper.ErrorHandler.ErrorHandlerOptionOps
 import teststate.domzipper._
@@ -64,6 +65,7 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.Editable
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
@@ -127,6 +129,14 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
     Option(dom.evaluate("el => el.readOnly == null ? null : el.readOnly"))
       .map(_.asInstanceOf[Boolean])
       .orFail(enrichErr(s".readOnly failed on <$tagName>."))
+
+  override def editable: F[Boolean] =
+    try
+      F pass dom.isEditable()
+    catch {
+      case NonFatal(e) =>
+        F fail enrichErr(Option(e.getMessage).getOrElse(e.toString))
+    }
 
   override protected def _ancestor(sel: String): Option[Dom] = {
     val matches = dom.locator("xpath=ancestor-or-self::*").and(dom.page().locator("css=" + sel))

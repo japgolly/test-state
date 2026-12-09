@@ -23,6 +23,41 @@ object DomZipperSeleniumF {
   private val rootDomFn: DomZipperBase.Layers[Dom] => Dom =
     _.latest.dom
 
+  private val editableJs: String = {
+    val roles = DomZipper.AriaEditableRoles.mkString("|")
+    s"""return (function(el) {
+       |  function isAriaDisabled(e) {
+       |    for (var cur = e; cur; cur = cur.parentElement) {
+       |      var v = cur.getAttribute('aria-disabled');
+       |      if (v != null) {
+       |        var lv = v.trim().toLowerCase();
+       |        if (lv === 'true') return true;
+       |        if (lv === 'false') return false;
+       |      }
+       |    }
+       |    return false;
+       |  }
+       |  function isAriaReadOnly(e) {
+       |    var v = e.getAttribute('aria-readonly');
+       |    return v != null && v.trim().toLowerCase() === 'true';
+       |  }
+       |  var tag = el.tagName.toUpperCase();
+       |  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+       |    if (el.disabled || el.matches(':disabled') || isAriaDisabled(el)) return false;
+       |    if (el.readOnly || isAriaReadOnly(el)) return false;
+       |    return true;
+       |  }
+       |  var role = (el.getAttribute('role') || '').trim().toLowerCase();
+       |  if (role && /^($roles)$$/.test(role)) {
+       |    return !isAriaDisabled(el) && !isAriaReadOnly(el);
+       |  }
+       |  if (el.isContentEditable) {
+       |    return true;
+       |  }
+       |  return null;
+       |})(arguments[0]);""".stripMargin
+  }
+
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
 
     def apply(name: String, webElement: WebElement)(implicit scrub: HtmlScrub, driver: WebDriver): DomZipperSeleniumF[F, Dom] =
@@ -72,6 +107,7 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.Editable
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
@@ -150,6 +186,12 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
     Option(dom().getDomProperty("readOnly"))
       .map(java.lang.Boolean.parseBoolean)
       .orFail(enrichErr(s".readOnly failed on <${dom().getTagName}>."))
+
+  override def editable: F[Boolean] =
+    driver.executeJsOrThrow(DomZipperSeleniumF.editableJs, dom()) match {
+      case b: java.lang.Boolean => F pass b.booleanValue
+      case _                    => F fail enrichErr(s".editable failed on <${dom().getTagName}>.")
+    }
 
   override protected def _ancestor(sel: String): Option[Dom] =
     Option(driver.executeJsOrThrow("return arguments[0].closest(arguments[1])", dom(), sel).asInstanceOf[WebElement])

@@ -195,6 +195,68 @@ object DomZipperSeleniumTest extends TestSuite {
       ()
     }
 
+    "editable" - {
+      "input" - {
+        assertEq(name.editable, true)
+        assertEq($("#disabled-input").editable, false)
+        assertEq($("#readonly-input").editable, false)
+      }
+      "textarea" - {
+        assertEq($("#notes").editable, true)
+        assertEq($("#readonly-notes").editable, false)
+      }
+      "select" - {
+        val sel = $("select", 2 of 2)
+        assertEq(sel.editable, true)
+        driver.executeJsOrThrow("arguments[0].disabled = true", sel.dom())
+        try
+          assertEq(sel.editable, false)
+        finally {
+          driver.executeJsOrThrow("arguments[0].disabled = false", sel.dom())
+          ()
+        }
+      }
+      "fieldsetDisabled" - {
+        assertEq($("#fs-disabled-input").editable, false)
+        assertEq($("#fs-legend-input").editable, true)
+      }
+      "contentEditable" - {
+        assertEq($("#ce-true").editable, true)
+        assertEq($("#ce-child").editable, true)
+        assertEq($("#ce-aria-disabled").editable, true)
+        assertEq($("#ce-role-disabled").editable, false)
+        assert($("#ce-false").failToOption.editable.isEmpty)
+      }
+      "ariaRole" - {
+        assertEq($("#aria-tb").editable, true)
+        assertEq($("#aria-tb-ro").editable, false)
+        assertEq($("#aria-tb-dis").editable, false)
+      }
+      "live" - {
+        driver.executeJsOrThrow("document.querySelector('#name').readOnly = true; document.querySelector('#notes').disabled = true")
+        try {
+          assertEq(name.editable, false)
+          assertEq($("#notes").editable, false)
+        } finally {
+          driver.executeJsOrThrow("document.querySelector('#name').readOnly = false; document.querySelector('#notes').disabled = false")
+          ()
+        }
+      }
+      "nonEditable" - {
+        assert($("form").failToOption.editable.isEmpty)
+        assert($("#multiline-class").failToOption.editable.isEmpty)
+        assert($("#enabled-btn").failToOption.editable.isEmpty)
+        val Left(err) = $("form").failToEither.editable
+        assertContains(err, "DESC:")
+        assertContains(err, "HTML:")
+        intercept[DomZipperException] {
+          $("form").editable
+          ()
+        }
+        ()
+      }
+    }
+
     "ancestor" - {
       def eh = $("form").child("div", 3 of 3)("h3")
 

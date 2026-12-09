@@ -91,6 +91,7 @@ object DomZipperJsoupTest extends TestSuite {
     override def checked: F[Boolean] = F pass dom.isSelected
     override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
     override def readOnly: F[Boolean] = F pass dom.attr("readonly").nonEmpty
+    override def editable: F[Boolean] = F pass (dom.attr("disabled").isEmpty && dom.attr("readonly").isEmpty)
     override protected def _ancestor(sel: String): Option[JsoupElement] =
       Option(dom.underlying.closest(sel)).map(JsoupElement.apply)
     override def classes: Set[String] = dom.classNames
@@ -904,6 +905,77 @@ object DomZipperJsoupTest extends TestSuite {
         ()
       }
       ()
+    }
+
+    "editable" - {
+      val z = DomZipperJsoup.parseBody(
+        """<form>
+          |  <input id="i1" type="text">
+          |  <input id="i-dis" type="text" disabled>
+          |  <input id="i-ro" type="text" readonly>
+          |  <textarea id="t1">hello</textarea>
+          |  <textarea id="t-dis" disabled>hello</textarea>
+          |  <textarea id="t-ro" readonly>fixed</textarea>
+          |  <select id="s1"><option>a</option></select>
+          |  <select id="s-dis" disabled><option>a</option></select>
+          |  <fieldset disabled>
+          |    <legend><input id="fs-legend" type="text"></legend>
+          |    <input id="fs-dis" type="text">
+          |  </fieldset>
+          |  <div id="ce-true" contenteditable="true"><span id="ce-child">hi</span></div>
+          |  <div id="ce-false" contenteditable="false">no</div>
+          |  <div id="ce-aria-dis" contenteditable="true" aria-disabled="true">still editable</div>
+          |  <div id="ce-role-dis" contenteditable="true" role="textbox" aria-disabled="true">nope</div>
+          |  <div id="aria-tb" role="textbox">ok</div>
+          |  <div id="aria-tb-ro" role="textbox" aria-readonly="true">ro</div>
+          |  <div id="aria-tb-dis" role="textbox" aria-disabled="true">dis</div>
+          |  <button id="b1">Go</button>
+          |  <div id="d1">text</div>
+          |</form>""".stripMargin)
+
+      "input" - {
+        assertEq(z("#i1").editable, true)
+        assertEq(z("#i-dis").editable, false)
+        assertEq(z("#i-ro").editable, false)
+      }
+      "textarea" - {
+        assertEq(z("#t1").editable, true)
+        assertEq(z("#t-dis").editable, false)
+        assertEq(z("#t-ro").editable, false)
+      }
+      "select" - {
+        assertEq(z("#s1").editable, true)
+        assertEq(z("#s-dis").editable, false)
+      }
+      "fieldsetDisabled" - {
+        assertEq(z("#fs-dis").editable, false)
+        assertEq(z("#fs-legend").editable, true)
+      }
+      "contentEditable" - {
+        assertEq(z("#ce-true").editable, true)
+        assertEq(z("#ce-child").editable, true)
+        assertEq(z("#ce-aria-dis").editable, true)
+        assertEq(z("#ce-role-dis").editable, false)
+        assert(z("#ce-false").failToOption.editable.isEmpty)
+      }
+      "ariaRole" - {
+        assertEq(z("#aria-tb").editable, true)
+        assertEq(z("#aria-tb-ro").editable, false)
+        assertEq(z("#aria-tb-dis").editable, false)
+      }
+      "nonEditable" - {
+        assert(z("form").failToOption.editable.isEmpty)
+        assert(z("#b1").failToOption.editable.isEmpty)
+        assert(z("#d1").failToOption.editable.isEmpty)
+        val Left(err) = z("#d1").failToEither.editable
+        assertContains(err, "DESC:")
+        assertContains(err, "HTML:")
+        intercept[DomZipperException] {
+          z("#d1").editable
+          ()
+        }
+        ()
+      }
     }
 
     "ancestor" - {

@@ -83,6 +83,7 @@ def count(sel: String): Int
 def describe: String
 def disabled: F[Boolean]
 def dom: Dom
+def editable: F[Boolean]
 def enabled: F[Boolean]
 def exists(sel: String): Boolean
 def exists(sel: String, suchThat: DomZipper => Boolean): Boolean
