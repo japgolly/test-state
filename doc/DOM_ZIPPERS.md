@@ -45,6 +45,10 @@ def child(sel: String, f: DomZipper => Boolean)  : F[DomZipper]
 // Selects the parent element
 def parent: F[DomZipper]
 
+// Traverses the element and its parents (heading toward the document root)
+// until it finds a node that matches the specified CSS selector.
+def ancestor(sel: String): F[DomZipper]
+
 // Finds an optional sub-element, fails if more than one result found
 def find(sel: String, f: DomZipper => Boolean): F[Option[DomZipper]]
 def findChild(sel: String, f: DomZipper => Boolean): F[Option[DomZipper]]
@@ -76,7 +80,6 @@ val usernameField = loginForm.child("input", 1 of 2)
 ### Inspection
 
 ```scala
-def ancestor(sel: String): F[DomZipper]
 def ariaRole: Option[String]
 def checked: F[Boolean]
 def classes: Set[String]
