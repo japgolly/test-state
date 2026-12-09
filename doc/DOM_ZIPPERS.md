@@ -7,6 +7,7 @@
   - [DOM Collections](#dom-collections)
 - [Concrete Usage](#concrete-usage)
   - [JS](#js)
+  - [Playwright](#playwright)
   - [Selenium](#selenium)
   - [Jsoup](#jsoup)
 
@@ -233,6 +234,18 @@ DomZipperJs(dom: Element)
 DomZipperJs(name: String, dom: Element)
 DomZipperJs.body
 DomZipperJs.root
+```
+
+### Playwright
+
+Here `Dom` is a Playwright `Locator`.
+
+To create an instance, use:
+
+```scala
+DomZipperPlaywright(name: String, loc: Locator)
+DomZipperPlaywright.html(page: Page)
+DomZipperPlaywright.body(page: Page)
 ```
 
 ### Selenium
