@@ -16,6 +16,7 @@ and has methods for moving the focus around.
 
 There is an abstract `DomZipper` and then there are implementations for
 * JS (running in Scala.js)
+* Playwright
 * Selenium
 * Jsoup
 * FastAndSlow — fuses a fast DOM zipper and a slow DOM zipper together
