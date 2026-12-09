@@ -2,6 +2,7 @@ package teststate.domzipper.playwright
 
 import com.microsoft.playwright._
 import scala.jdk.CollectionConverters._
+import scala.util.control.NonFatal
 import teststate.domzipper.DomZipper.{CssSelResult, Layer}
 import teststate.domzipper.ErrorHandler.ErrorHandlerOptionOps
 import teststate.domzipper._
@@ -64,9 +65,11 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.Editable
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
+       | DomZipper.Capability.Visible
        => true
   }
 
@@ -104,6 +107,9 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
   override def innerText: String =
     dom.innerText()
 
+  override def textContent: String =
+    Option(dom.textContent()).getOrElse("")
+
   override def value: F[String] =
     Option(dom.evaluate("el => el.value == null ? null : String(el.value)"))
       .map(_.toString) orFail enrichErr(s".value failed on <$tagName>.")
@@ -126,5 +132,21 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
   override def readOnly: F[Boolean] =
     Option(dom.evaluate("el => el.readOnly == null ? null : el.readOnly"))
       .map(_.asInstanceOf[Boolean])
-      .orFail(enrichErr(s".value failed on <$tagName>."))
+      .orFail(enrichErr(s".readOnly failed on <$tagName>."))
+
+  override def editable: F[Boolean] =
+    try
+      F pass dom.isEditable()
+    catch {
+      case NonFatal(e) =>
+        F fail enrichErr(Option(e.getMessage).getOrElse(e.toString))
+    }
+
+  override def visible: F[Boolean] =
+    F.attempt(dom.isVisible())
+
+  override protected def _ancestor(sel: String): Option[Dom] = {
+    val matches = dom.locator("xpath=ancestor-or-self::*").and(dom.page().locator("css=" + sel))
+    Option.unless(matches.count() == 0)(matches.last())
+  }
 }

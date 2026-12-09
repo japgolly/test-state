@@ -112,8 +112,10 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
   override def getAttribute(name: String) = fast.getAttribute(name)
 
   override def tagName   = fast.tagName
-  override def innerText = fast.innerText
-  override def classes   = fast.classes
+  override def innerText   = fast.innerText
+  override def textContent = fast.textContent
+  override def classes     = fast.classes
+  override def ariaRole    = fast.ariaRole
 
   override def value =
     if (fast.isCapable(DomZipper.Capability.Value))
@@ -209,6 +211,21 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
       fast.readOnly
     else
       F.flatMap(slow())(_.readOnly)
+
+  override def editable =
+    if (fast.isCapable(DomZipper.Capability.Editable))
+      fast.editable
+    else
+      F.flatMap(slow())(_.editable)
+
+  override def visible =
+    if (fast.isCapable(DomZipper.Capability.Visible))
+      fast.visible
+    else
+      F.flatMap(slow())(_.visible)
+
+  override def ancestor(sel: String): F[DomZippersFastAndSlow[F, Dom, A]] =
+    bimapF(_.ancestor(sel), _.ancestor(sel))
 }
 
 // =====================================================================================================================

@@ -147,22 +147,49 @@ object DomZipperSeleniumTest extends TestSuite {
     }
 
     "disabledAndEnabled" - {
-      assertEq(name.disabled, false)
-      assertEq(name.enabled, true)
-      assertEq($("#disabled-input").disabled, true)
-      assertEq($("#disabled-input").enabled, false)
-      assertEq($("#enabled-btn").disabled, false)
-      assertEq($("#enabled-btn").enabled, true)
-      assertEq($("#disabled-btn").disabled, true)
-      assertEq($("#disabled-btn").enabled, false)
-
-      driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = true")
-      try {
-        assertEq($("#enabled-btn").disabled, true)
-        assertEq($("#enabled-btn").enabled, false)
-      } finally {
-        driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = false")
-        ()
+      "input" - {
+        assertEq(name.disabled, false)
+        assertEq(name.enabled, true)
+        assertEq($("#disabled-input").disabled, true)
+        assertEq($("#disabled-input").enabled, false)
+      }
+      "button" - {
+        assertEq($("#enabled-btn").disabled, false)
+        assertEq($("#enabled-btn").enabled, true)
+        assertEq($("#disabled-btn").disabled, true)
+        assertEq($("#disabled-btn").enabled, false)
+      }
+      "fieldsetDisabled" - {
+        assertEq($("#fs-disabled-input").disabled, true)
+        assertEq($("#fs-disabled-input").enabled, false)
+        assertEq($("#fs-legend-input").disabled, false)
+        assertEq($("#fs-legend-input").enabled, true)
+      }
+      "ariaRole" - {
+        assertEq($("#aria-tb").disabled, false)
+        assertEq($("#aria-tb").enabled, true)
+        assertEq($("#aria-tb-dis").disabled, true)
+        assertEq($("#aria-tb-dis").enabled, false)
+      }
+      "ariaAncestor" - {
+        assertEq($("#aria-dis-child-btn").disabled, true)
+        assertEq($("#aria-dis-child-btn").enabled, false)
+      }
+      "plainElement" - {
+        assertEq($("#ce-aria-disabled").disabled, false)
+        assertEq($("#ce-aria-disabled").enabled, true)
+        assertEq($("#multiline-class").disabled, false)
+        assertEq($("#multiline-class").enabled, true)
+      }
+      "live" - {
+        driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = true")
+        try {
+          assertEq($("#enabled-btn").disabled, true)
+          assertEq($("#enabled-btn").enabled, false)
+        } finally {
+          driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = false")
+          ()
+        }
       }
     }
 
@@ -193,6 +220,205 @@ object DomZipperSeleniumTest extends TestSuite {
         ()
       }
       ()
+    }
+
+    "editable" - {
+      "input" - {
+        assertEq(name.editable, true)
+        assertEq($("#disabled-input").editable, false)
+        assertEq($("#readonly-input").editable, false)
+      }
+      "textarea" - {
+        assertEq($("#notes").editable, true)
+        assertEq($("#readonly-notes").editable, false)
+      }
+      "select" - {
+        val sel = $("select", 2 of 2)
+        assertEq(sel.editable, true)
+        driver.executeJsOrThrow("arguments[0].disabled = true", sel.dom())
+        try
+          assertEq(sel.editable, false)
+        finally {
+          driver.executeJsOrThrow("arguments[0].disabled = false", sel.dom())
+          ()
+        }
+      }
+      "fieldsetDisabled" - {
+        assertEq($("#fs-disabled-input").editable, false)
+        assertEq($("#fs-legend-input").editable, true)
+      }
+      "contentEditable" - {
+        assertEq($("#ce-true").editable, true)
+        assertEq($("#ce-child").editable, true)
+        assertEq($("#ce-aria-disabled").editable, true)
+        assertEq($("#ce-role-disabled").editable, false)
+        assert($("#ce-false").failToOption.editable.isEmpty)
+      }
+      "ariaRole" - {
+        assertEq($("#aria-tb").editable, true)
+        assertEq($("#aria-tb-ro").editable, false)
+        assertEq($("#aria-tb-dis").editable, false)
+      }
+      "live" - {
+        driver.executeJsOrThrow("document.querySelector('#name').readOnly = true; document.querySelector('#notes').disabled = true")
+        try {
+          assertEq(name.editable, false)
+          assertEq($("#notes").editable, false)
+        } finally {
+          driver.executeJsOrThrow("document.querySelector('#name').readOnly = false; document.querySelector('#notes').disabled = false")
+          ()
+        }
+      }
+      "nonEditable" - {
+        assert($("form").failToOption.editable.isEmpty)
+        assert($("#multiline-class").failToOption.editable.isEmpty)
+        assert($("#enabled-btn").failToOption.editable.isEmpty)
+        val Left(err) = $("form").failToEither.editable
+        assertContains(err, "DESC:")
+        assertContains(err, "HTML:")
+        intercept[DomZipperException] {
+          $("form").editable
+          ()
+        }
+        ()
+      }
+    }
+
+    "visibleAndHidden" - {
+      "normal" - {
+        assertEq($("#vis-normal").visible, true)
+        assertEq($("#vis-normal").hidden, false)
+      }
+      "displayNone" - {
+        assertEq($("#vis-display-none").visible, false)
+        assertEq($("#vis-display-none").hidden, true)
+        assertEq($("#vis-display-none-child").visible, false)
+        assertEq($("#vis-display-none-child").hidden, true)
+      }
+      "cssClass" - {
+        assertEq($("#vis-css-hidden").visible, false)
+        assertEq($("#vis-css-hidden").hidden, true)
+      }
+      "hiddenAttr" - {
+        assertEq($("#vis-hidden-attr").visible, false)
+        assertEq($("#vis-hidden-attr").hidden, true)
+        assertEq($("#vis-hidden-attr-child").visible, false)
+      }
+      "inputHidden" - {
+        assertEq($("#vis-input-hidden").visible, false)
+        assertEq($("#vis-input-hidden").hidden, true)
+      }
+      "visibility" - {
+        assertEq($("#vis-visibility-hidden").visible, false)
+        assertEq($("#vis-visibility-child").visible, false)
+        assertEq($("#vis-visibility-override").visible, true)
+        assertEq($("#vis-visibility-override").hidden, false)
+      }
+      "opacityZero" - {
+        assertEq($("#vis-opacity-zero").visible, true)
+        assertEq($("#vis-opacity-zero").hidden, false)
+      }
+      "zeroSize" - {
+        assertEq($("#vis-zero-size").visible, false)
+        assertEq($("#vis-zero-size").hidden, true)
+      }
+      "displayContents" - {
+        assertEq($("#vis-display-contents").visible, true)
+        assertEq($("#vis-display-contents").hidden, false)
+      }
+      "live" - {
+        driver.executeJsOrThrow("document.querySelector('#vis-normal').style.display = 'none'")
+        try {
+          assertEq($("#vis-normal").visible, false)
+          assertEq($("#vis-normal").hidden, true)
+        } finally {
+          driver.executeJsOrThrow("document.querySelector('#vis-normal').style.display = ''")
+          ()
+        }
+      }
+    }
+
+    "textContent" - {
+      "basic" - {
+        assertEq($("h3", _.innerText == "HI").textContent, "HI")
+        assertEq(name.textContent, "")
+      }
+      "hiddenElement" - {
+        assertEq($("#vis-display-none").textContent, "nope")
+        assertEq($("#tc-mixed").innerText, "shown")
+        assertEq($("#tc-mixed").textContent, "shownhidden")
+      }
+      "preservesWhitespace" - {
+        assertEq($("#tc-whitespace").innerText, "hello world")
+        assertEq($("#tc-whitespace").textContent, "  hello   world  ")
+      }
+      "textContents" - assertEq($("form").children1n("h3").textContents, Vector("HI"))
+    }
+
+    "ariaRole" - {
+      "implicitFormControls" - {
+        assertEq(name.ariaRole, Some("textbox"))
+        assertEq($("input[type=checkbox]", 1 of 2).ariaRole, Some("checkbox"))
+        assertEq($("input[type=radio]", 1 of 2).ariaRole, Some("radio"))
+        assertEq($("#notes").ariaRole, Some("textbox"))
+        assertEq($("#enabled-btn").ariaRole, Some("button"))
+        assertEq($("select", 1 of 2).ariaRole, Some("combobox"))
+        assertEq($("#vis-input-hidden").ariaRole, None)
+      }
+      "implicitElements" - {
+        assertEq($("h3", _.innerText == "HI").ariaRole, Some("heading"))
+        assertEq($("#aria-link").ariaRole, Some("link"))
+        assertEq($("#aria-no-href").ariaRole, None)
+        assertEq($("form").ariaRole, Some("form"))
+      }
+      "explicit" - {
+        assertEq($("#aria-tb").ariaRole, Some("textbox"))
+        assertEq($("#aria-none").ariaRole, None)
+        assertEq($("#aria-pres").ariaRole, None)
+      }
+      "generic" - {
+        assertEq($("#multiline-class").ariaRole, None)
+        assertEq($("#aria-section").ariaRole, None)
+      }
+    }
+
+    "ancestor" - {
+      def eh = $("form").child("div", 3 of 3)("h3")
+
+      "self" - {
+        assertEq(name.ancestor("input").outerHTML, nameInputHtml)
+        assertEq(name.ancestor("#name").outerHTML, nameInputHtml)
+      }
+      "parent" - assertEq(name.ancestor("div").classes, Set("name"))
+      "nearest" - assertEq(eh.ancestor("div").outerHTML, "<div><h3>EH?</h3></div>")
+      "distant" - {
+        assertEq(eh.ancestor("form").tagName.toLowerCase, "form")
+        assertEq(eh.ancestor("body").tagName.toLowerCase, "body")
+      }
+      "comma" - {
+        assertEq(name.ancestor("form, div.name").tagName.toLowerCase, "div")
+        assertEq(eh.ancestor("form, section").tagName.toLowerCase, "form")
+      }
+      "chaining" - {
+        val formFromName = name.ancestor("form")
+        assert(formFromName.dom() eq formFromName.dom())
+        assertEq(formFromName("#music").getAttribute("value"), Some("music"))
+      }
+      "notFound" - {
+        assert(name.failToOption.ancestor("section").isEmpty)
+        val Left(err) = name.failToEither.ancestor("section")
+        assertContains(err, "DESC:")
+        assertContains(err, "HTML:")
+        intercept[DomZipperException] {
+          name.ancestor("section")
+          ()
+        }
+        ()
+      }
+      "invalidSelector" - {
+        assert(name.failToOption.ancestor("div >").isEmpty)
+        assert(name.failToEither.ancestor("div >").isLeft)
+      }
     }
 
     "valueControlsAndLive" - {

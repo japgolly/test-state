@@ -23,6 +23,81 @@ object DomZipperSeleniumF {
   private val rootDomFn: DomZipperBase.Layers[Dom] => Dom =
     _.latest.dom
 
+  private val isAriaDisabledJs: String =
+    """function isAriaDisabled(e) {
+      |  for (var cur = e; cur; cur = cur.parentElement) {
+      |    var v = cur.getAttribute('aria-disabled');
+      |    if (v != null) {
+      |      var lv = v.trim().toLowerCase();
+      |      if (lv === 'true') return true;
+      |      if (lv === 'false') return false;
+      |    }
+      |  }
+      |  return false;
+      |}""".stripMargin
+
+  private val disabledJs: String = {
+    val roles = DomZipper.AriaDisabledRoles.mkString("|")
+    s"""return (function(el) {
+       |  $isAriaDisabledJs
+       |  var tag = el.tagName.toUpperCase();
+       |  if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'OPTION' || tag === 'OPTGROUP' || tag === 'FIELDSET') {
+       |    return Boolean(el.disabled || el.matches(':disabled') || isAriaDisabled(el));
+       |  }
+       |  if ((tag === 'A' || tag === 'AREA') && el.hasAttribute('href')) {
+       |    return isAriaDisabled(el);
+       |  }
+       |  var role = (el.getAttribute('role') || '').trim().toLowerCase();
+       |  return Boolean(role && /^($roles)$$/.test(role) && isAriaDisabled(el));
+       |})(arguments[0]);""".stripMargin
+  }
+
+  private val editableJs: String = {
+    val roles = DomZipper.AriaEditableRoles.mkString("|")
+    s"""return (function(el) {
+       |  $isAriaDisabledJs
+       |  function isAriaReadOnly(e) {
+       |    var v = e.getAttribute('aria-readonly');
+       |    return v != null && v.trim().toLowerCase() === 'true';
+       |  }
+       |  var tag = el.tagName.toUpperCase();
+       |  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+       |    if (el.disabled || el.matches(':disabled') || isAriaDisabled(el)) return false;
+       |    if (el.readOnly || isAriaReadOnly(el)) return false;
+       |    return true;
+       |  }
+       |  var role = (el.getAttribute('role') || '').trim().toLowerCase();
+       |  if (role && /^($roles)$$/.test(role)) {
+       |    return !isAriaDisabled(el) && !isAriaReadOnly(el);
+       |  }
+       |  if (el.isContentEditable) {
+       |    return true;
+       |  }
+       |  return null;
+       |})(arguments[0]);""".stripMargin
+  }
+
+  private val visibleJs: String =
+    """return (function isVis(el) {
+      |  if (!el || !el.isConnected) return false;
+      |  var style = window.getComputedStyle(el);
+      |  if (!style || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+      |  if (style.display === 'contents') {
+      |    for (var c = el.firstChild; c; c = c.nextSibling) {
+      |      if (c.nodeType === 1 && isVis(c)) return true;
+      |      if (c.nodeType === 3) {
+      |        var range = document.createRange();
+      |        range.selectNodeContents(c);
+      |        var cr = range.getBoundingClientRect();
+      |        if (cr.width > 0 && cr.height > 0) return true;
+      |      }
+      |    }
+      |    return false;
+      |  }
+      |  var rect = el.getBoundingClientRect();
+      |  return rect.width > 0 && rect.height > 0;
+      |})(arguments[0]);""".stripMargin
+
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
 
     def apply(name: String, webElement: WebElement)(implicit scrub: HtmlScrub, driver: WebDriver): DomZipperSeleniumF[F, Dom] =
@@ -72,9 +147,11 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.Editable
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
+       | DomZipper.Capability.Visible
        => true
   }
 
@@ -134,11 +211,14 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
   override def innerText: String =
     dom().getText()
 
+  override def textContent: String =
+    Option(dom().getDomProperty("textContent")).getOrElse("")
+
   override def checked: F[Boolean] =
     F pass dom().isSelected()
 
   override def disabled: F[Boolean] =
-    F pass !dom().isEnabled()
+    F pass java.lang.Boolean.TRUE.equals(driver.executeJsOrThrow(DomZipperSeleniumF.disabledJs, dom()))
 
   override def classes: Set[String] =
     dom().classes()
@@ -150,4 +230,20 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
     Option(dom().getDomProperty("readOnly"))
       .map(java.lang.Boolean.parseBoolean)
       .orFail(enrichErr(s".readOnly failed on <${dom().getTagName}>."))
+
+  override def editable: F[Boolean] =
+    driver.executeJsOrThrow(DomZipperSeleniumF.editableJs, dom()) match {
+      case b: java.lang.Boolean => F pass b.booleanValue
+      case _                    => F fail enrichErr(s".editable failed on <${dom().getTagName}>.")
+    }
+
+  override def visible: F[Boolean] =
+    F pass java.lang.Boolean.TRUE.equals(driver.executeJsOrThrow(DomZipperSeleniumF.visibleJs, dom()))
+
+  override def ariaRole: Option[String] =
+    DomZipper.normalizeAriaRole(dom().getAriaRole())
+
+  override protected def _ancestor(sel: String): Option[Dom] =
+    Option(driver.executeJsOrThrow("return arguments[0].closest(arguments[1])", dom(), sel).asInstanceOf[WebElement])
+      .map(e => () => e)
 }

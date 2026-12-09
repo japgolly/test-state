@@ -1,6 +1,6 @@
 package teststate.domzipper.jsoup
 
-import org.jsoup.nodes.{Document, Element}
+import org.jsoup.nodes.{DataNode, Document, Element, Node, TextNode}
 import org.jsoup.select.QueryParser
 import scala.jdk.CollectionConverters._
 
@@ -38,6 +38,25 @@ final case class JsoupElement(underlying: Element) {
       ""
     else
       underlying.text()
+
+  lazy val textContent: String = {
+    val sb = new java.lang.StringBuilder
+    def loop(node: Node): Unit =
+      node match {
+        case t: TextNode => sb.append(t.getWholeText); ()
+        case d: DataNode => sb.append(d.getWholeData); ()
+        case e: Element =>
+          val children = e.childNodes()
+          var i = 0
+          while (i < children.size()) {
+            loop(children.get(i))
+            i += 1
+          }
+        case _ => ()
+      }
+    loop(underlying)
+    sb.toString
+  }
 
   lazy val classNames: Set[String] =
     underlying.classNames.asScala.toSet

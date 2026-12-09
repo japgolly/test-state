@@ -2,6 +2,7 @@ package teststate.domzipper
 
 import org.scalajs.dom
 import org.scalajs.dom.html
+import scala.annotation.tailrec
 import scala.reflect.ClassTag
 import scala.scalajs.js
 import teststate.domzipper.DomZipper.{CssSelResult, Layer}
@@ -31,6 +32,108 @@ object DomZipperJsF {
 
   private val rootDomFn: DomZipperBase.Layers[Dom] => Dom =
     _.latest.dom
+
+  private def parentElement(el: dom.Element): dom.Element =
+    el.parentNode match {
+      case e: dom.Element => e
+      case _              => null
+    }
+
+  @tailrec
+  private def isAriaDisabled(cur: dom.Element): Boolean =
+    if (cur == null) false
+    else Option(cur.getAttribute("aria-disabled")).map(_.trim.toLowerCase) match {
+      case Some("true")  => true
+      case Some("false") => false
+      case _             => isAriaDisabled(parentElement(cur))
+    }
+
+  @tailrec
+  private def isInDisabledFieldset(child: dom.Element, parent: dom.Element): Boolean =
+    if (parent == null) false
+    else if (parent.tagName.equalsIgnoreCase("FIELDSET") &&
+             (parent.hasAttribute("disabled") || parent.asInstanceOf[js.Dynamic].disabled.asInstanceOf[Any] == true)) {
+      val firstLegend = parent.children.iterator.find(_.tagName.equalsIgnoreCase("LEGEND"))
+      if (firstLegend.contains(child))
+        isInDisabledFieldset(parent, parentElement(parent))
+      else
+        true
+    } else
+      isInDisabledFieldset(parent, parentElement(parent))
+
+  @tailrec
+  private def isContentEditableAttr(cur: dom.Element): Boolean =
+    if (cur == null) false
+    else Option(cur.getAttribute("contenteditable")).map(_.trim.toLowerCase) match {
+      case Some("" | "true" | "plaintext-only") => true
+      case Some("false")                        => false
+      case _                                    => isContentEditableAttr(parentElement(cur))
+    }
+
+  private def isConnected(el: dom.Element): Boolean =
+    el.asInstanceOf[js.Dynamic].isConnected.asInstanceOf[Any] == true
+
+  private def hasLayoutEngine: Boolean = {
+    val docEl = dom.window.document.documentElement
+    if (docEl == null) false
+    else {
+      val r = docEl.getBoundingClientRect()
+      r.width > 0 || r.height > 0
+    }
+  }
+
+  private def isVisibleWithLayout(el: dom.Element): Boolean =
+    if (!isConnected(el)) false
+    else {
+      val style = dom.window.getComputedStyle(el)
+      if (style == null || style.visibility == "hidden" || style.visibility == "collapse")
+        false
+      else if (style.display == "contents") {
+        var found = false
+        var c = el.firstChild
+        while (c != null && !found) {
+          c match {
+            case ce: dom.Element =>
+              found = isVisibleWithLayout(ce)
+            case _ if c.nodeType == dom.Node.TEXT_NODE =>
+              val range = dom.document.createRange()
+              range.selectNodeContents(c)
+              val r = range.getBoundingClientRect()
+              found = r.width > 0 && r.height > 0
+            case _ => ()
+          }
+          c = c.nextSibling
+        }
+        found
+      } else {
+        val r = el.getBoundingClientRect()
+        r.width > 0 && r.height > 0
+      }
+    }
+
+  private def isVisibleWithoutLayout(el: dom.Element, rootEl: dom.Element): Boolean =
+    if (isConnected(rootEl) && !isConnected(el))
+      false
+    else if (el.tagName.equalsIgnoreCase("INPUT") &&
+             Option(el.getAttribute("type")).exists(_.trim.equalsIgnoreCase("hidden")))
+      false
+    else {
+      val ownStyle = dom.window.getComputedStyle(el)
+      if (ownStyle != null && (ownStyle.visibility == "hidden" || ownStyle.visibility == "collapse"))
+        false
+      else {
+        @tailrec
+        def loop(cur: dom.Element): Boolean =
+          if (cur == null) true
+          else if (cur.hasAttribute("hidden")) false
+          else {
+            val s = dom.window.getComputedStyle(cur)
+            if (s != null && s.display == "none") false
+            else loop(parentElement(cur))
+          }
+        loop(el)
+      }
+    }
 
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
 
@@ -71,9 +174,11 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   override def isCapable(c: DomZipper.Capability) = c match {
     case DomZipper.Capability.Checked
        | DomZipper.Capability.Disabled
+       | DomZipper.Capability.Editable
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
+       | DomZipper.Capability.Visible
        => true
   }
 
@@ -122,11 +227,31 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   override def innerText: String =
     dom.textContent.trim
 
+  override def textContent: String =
+    Option(dom.textContent).getOrElse("")
+
   override def checked: F[Boolean] =
     dynamicMethod[Boolean](_.checked) orFail enrichErr(s".checked failed on $dom.")
 
-  override def disabled: F[Boolean] =
-    dynamicMethod[Boolean](_.disabled) orFail enrichErr(s".disabled failed on $dom.")
+  override def disabled: F[Boolean] = {
+    val propDisabled = dynamicMethod[Boolean](_.disabled).getOrElse(false)
+    dom.tagName.toUpperCase match {
+      case "BUTTON" | "INPUT" | "SELECT" | "TEXTAREA" | "FIELDSET" =>
+        F pass (propDisabled || DomZipperJsF.isInDisabledFieldset(dom, DomZipperJsF.parentElement(dom)) || DomZipperJsF.isAriaDisabled(dom))
+      case "OPTION" =>
+        val optgroupDisabled = Option(DomZipperJsF.parentElement(dom)).exists(p =>
+          p.tagName.equalsIgnoreCase("OPTGROUP") &&
+            (p.hasAttribute("disabled") || p.asInstanceOf[js.Dynamic].disabled.asInstanceOf[Any] == true))
+        F pass (propDisabled || optgroupDisabled || DomZipperJsF.isAriaDisabled(dom))
+      case "OPTGROUP" =>
+        F pass (propDisabled || DomZipperJsF.isAriaDisabled(dom))
+      case "A" | "AREA" if dom.hasAttribute("href") =>
+        F pass DomZipperJsF.isAriaDisabled(dom)
+      case _ =>
+        val role = Option(dom.getAttribute("role")).fold("")(_.trim.toLowerCase)
+        F pass (DomZipper.AriaDisabledRoles.contains(role) && DomZipperJsF.isAriaDisabled(dom))
+    }
+  }
 
   override def classes: Set[String] = {
     val c = dom.classList
@@ -138,6 +263,46 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
 
   override def readOnly: F[Boolean] =
     dynamicMethod[Boolean](_.readOnly) orFail enrichErr(s".readOnly failed on $dom.")
+
+  override def editable: F[Boolean] = {
+    def isDisabledCtrl: Boolean =
+      dynamicMethod[Boolean](_.disabled).getOrElse(false) ||
+        DomZipperJsF.isInDisabledFieldset(dom, DomZipperJsF.parentElement(dom)) ||
+        DomZipperJsF.isAriaDisabled(dom)
+    def isAriaReadOnly: Boolean =
+      Option(dom.getAttribute("aria-readonly")).exists(_.trim.equalsIgnoreCase("true"))
+
+    dom.tagName.toUpperCase match {
+      case "INPUT" | "TEXTAREA" =>
+        val isReadOnly = dynamicMethod[Boolean](_.readOnly).getOrElse(false) || isAriaReadOnly
+        F pass (!isDisabledCtrl && !isReadOnly)
+      case "SELECT" =>
+        F pass (!isDisabledCtrl && !isAriaReadOnly)
+      case _ =>
+        val role = Option(dom.getAttribute("role")).fold("")(_.trim.toLowerCase)
+        if (DomZipper.AriaEditableRoles.contains(role))
+          F pass (!DomZipperJsF.isAriaDisabled(dom) && !isAriaReadOnly)
+        else {
+          val contentEditable = dynamicMethod[Boolean](_.isContentEditable)
+            .getOrElse(DomZipperJsF.isContentEditableAttr(dom))
+          if (contentEditable)
+            F pass true
+          else
+            F fail enrichErr(s".editable failed on $dom.")
+        }
+    }
+  }
+
+  override def visible: F[Boolean] =
+    F pass {
+      if (DomZipperJsF.hasLayoutEngine)
+        DomZipperJsF.isVisibleWithLayout(dom)
+      else
+        DomZipperJsF.isVisibleWithoutLayout(dom, layers.all.head.dom)
+    }
+
+  override protected def _ancestor(sel: String): Option[Dom] =
+    Option(dom.closest(sel))
 
   /** Cast DOM to [[js.Dynamic]] and invoke a method expected to return `B` if successful. */
   def dynamicMethod[B](f: js.Dynamic => Any): Option[B] = {

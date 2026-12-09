@@ -87,10 +87,15 @@ object DomZipperJsoupTest extends TestSuite {
     override protected[domzipper] def _outerHTML = dom.outerHtml
     override protected[domzipper] def _innerHTML = dom.innerHtml
     override def innerText: String = dom.innerText
+    override def textContent: String = dom.textContent
     override def value: F[String] = F pass dom.underlying.`val`()
     override def checked: F[Boolean] = F pass dom.isSelected
     override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
     override def readOnly: F[Boolean] = F pass dom.attr("readonly").nonEmpty
+    override def editable: F[Boolean] = F pass (dom.attr("disabled").isEmpty && dom.attr("readonly").isEmpty)
+    override def visible: F[Boolean] = F pass dom.attr("hidden").isEmpty
+    override protected def _ancestor(sel: String): Option[JsoupElement] =
+      Option(dom.underlying.closest(sel)).map(JsoupElement.apply)
     override def classes: Set[String] = dom.classNames
     override def tagName = dom.getTagName
   }
@@ -862,15 +867,50 @@ object DomZipperJsoupTest extends TestSuite {
           |  <input id="d1" type="text" disabled>
           |  <button id="e2">Go</button>
           |  <button id="d2" disabled="disabled">Stop</button>
+          |  <fieldset disabled>
+          |    <legend><input id="fs-legend" type="text"></legend>
+          |    <input id="fs-dis" type="text">
+          |  </fieldset>
+          |  <div id="aria-tb" role="textbox">ok</div>
+          |  <div id="aria-tb-dis" role="textbox" aria-disabled="true">dis</div>
+          |  <div id="aria-ancestor" aria-disabled="true"><button id="aria-child-btn">Child</button></div>
+          |  <div id="plain-aria-dis" aria-disabled="true">plain</div>
           |</form>""".stripMargin)
-      assertEq(z("#e1").disabled, false)
-      assertEq(z("#e1").enabled, true)
-      assertEq(z("#d1").disabled, true)
-      assertEq(z("#d1").enabled, false)
-      assertEq(z("#e2").disabled, false)
-      assertEq(z("#e2").enabled, true)
-      assertEq(z("#d2").disabled, true)
-      assertEq(z("#d2").enabled, false)
+
+      "input" - {
+        assertEq(z("#e1").disabled, false)
+        assertEq(z("#e1").enabled, true)
+        assertEq(z("#d1").disabled, true)
+        assertEq(z("#d1").enabled, false)
+      }
+      "button" - {
+        assertEq(z("#e2").disabled, false)
+        assertEq(z("#e2").enabled, true)
+        assertEq(z("#d2").disabled, true)
+        assertEq(z("#d2").enabled, false)
+      }
+      "fieldsetDisabled" - {
+        assertEq(z("#fs-dis").disabled, true)
+        assertEq(z("#fs-dis").enabled, false)
+        assertEq(z("#fs-legend").disabled, false)
+        assertEq(z("#fs-legend").enabled, true)
+      }
+      "ariaRole" - {
+        assertEq(z("#aria-tb").disabled, false)
+        assertEq(z("#aria-tb").enabled, true)
+        assertEq(z("#aria-tb-dis").disabled, true)
+        assertEq(z("#aria-tb-dis").enabled, false)
+      }
+      "ariaAncestor" - {
+        assertEq(z("#aria-child-btn").disabled, true)
+        assertEq(z("#aria-child-btn").enabled, false)
+      }
+      "plainElement" - {
+        assertEq(z("#plain-aria-dis").disabled, false)
+        assertEq(z("#plain-aria-dis").enabled, true)
+        assertEq(z("form").disabled, false)
+        assertEq(z("form").enabled, true)
+      }
     }
 
     "readOnly" - {
@@ -902,6 +942,235 @@ object DomZipperJsoupTest extends TestSuite {
         ()
       }
       ()
+    }
+
+    "editable" - {
+      val z = DomZipperJsoup.parseBody(
+        """<form>
+          |  <input id="i1" type="text">
+          |  <input id="i-dis" type="text" disabled>
+          |  <input id="i-ro" type="text" readonly>
+          |  <textarea id="t1">hello</textarea>
+          |  <textarea id="t-dis" disabled>hello</textarea>
+          |  <textarea id="t-ro" readonly>fixed</textarea>
+          |  <select id="s1"><option>a</option></select>
+          |  <select id="s-dis" disabled><option>a</option></select>
+          |  <fieldset disabled>
+          |    <legend><input id="fs-legend" type="text"></legend>
+          |    <input id="fs-dis" type="text">
+          |  </fieldset>
+          |  <div id="ce-true" contenteditable="true"><span id="ce-child">hi</span></div>
+          |  <div id="ce-false" contenteditable="false">no</div>
+          |  <div id="ce-aria-dis" contenteditable="true" aria-disabled="true">still editable</div>
+          |  <div id="ce-role-dis" contenteditable="true" role="textbox" aria-disabled="true">nope</div>
+          |  <div id="aria-tb" role="textbox">ok</div>
+          |  <div id="aria-tb-ro" role="textbox" aria-readonly="true">ro</div>
+          |  <div id="aria-tb-dis" role="textbox" aria-disabled="true">dis</div>
+          |  <button id="b1">Go</button>
+          |  <div id="d1">text</div>
+          |</form>""".stripMargin)
+
+      "input" - {
+        assertEq(z("#i1").editable, true)
+        assertEq(z("#i-dis").editable, false)
+        assertEq(z("#i-ro").editable, false)
+      }
+      "textarea" - {
+        assertEq(z("#t1").editable, true)
+        assertEq(z("#t-dis").editable, false)
+        assertEq(z("#t-ro").editable, false)
+      }
+      "select" - {
+        assertEq(z("#s1").editable, true)
+        assertEq(z("#s-dis").editable, false)
+      }
+      "fieldsetDisabled" - {
+        assertEq(z("#fs-dis").editable, false)
+        assertEq(z("#fs-legend").editable, true)
+      }
+      "contentEditable" - {
+        assertEq(z("#ce-true").editable, true)
+        assertEq(z("#ce-child").editable, true)
+        assertEq(z("#ce-aria-dis").editable, true)
+        assertEq(z("#ce-role-dis").editable, false)
+        assert(z("#ce-false").failToOption.editable.isEmpty)
+      }
+      "ariaRole" - {
+        assertEq(z("#aria-tb").editable, true)
+        assertEq(z("#aria-tb-ro").editable, false)
+        assertEq(z("#aria-tb-dis").editable, false)
+      }
+      "nonEditable" - {
+        assert(z("form").failToOption.editable.isEmpty)
+        assert(z("#b1").failToOption.editable.isEmpty)
+        assert(z("#d1").failToOption.editable.isEmpty)
+        val Left(err) = z("#d1").failToEither.editable
+        assertContains(err, "DESC:")
+        assertContains(err, "HTML:")
+        intercept[DomZipperException] {
+          z("#d1").editable
+          ()
+        }
+        ()
+      }
+    }
+
+    "visibleAndHidden" - {
+      val z = DomZipperJsoup.parseBody(
+        """<section>
+          |  <div id="v-normal">shown</div>
+          |  <div id="v-none" style="display: none"><span id="v-none-child">nope</span></div>
+          |  <div id="v-important" style="display: none !important">nope</div>
+          |  <div id="v-override" style="display: none; display: block">shown</div>
+          |  <div id="v-hidden-attr" hidden><span id="v-hidden-attr-child">nope</span></div>
+          |  <input id="v-input-hidden" type="hidden" value="secret">
+          |  <div id="v-vis-hidden" style="visibility: hidden"><span id="v-vis-child">nope</span><span id="v-vis-override" style="visibility: visible">shown</span></div>
+          |  <div id="v-opacity-zero" style="opacity: 0">transparent</div>
+          |</section>""".stripMargin)
+
+      "normal" - {
+        assertEq(z("#v-normal").visible, true)
+        assertEq(z("#v-normal").hidden, false)
+      }
+      "displayNone" - {
+        assertEq(z("#v-none").visible, false)
+        assertEq(z("#v-none").hidden, true)
+        assertEq(z("#v-none-child").visible, false)
+        assertEq(z("#v-none-child").hidden, true)
+      }
+      "inlineStylePrecedence" - {
+        assertEq(z("#v-important").visible, false)
+        assertEq(z("#v-override").visible, true)
+      }
+      "hiddenAttr" - {
+        assertEq(z("#v-hidden-attr").visible, false)
+        assertEq(z("#v-hidden-attr").hidden, true)
+        assertEq(z("#v-hidden-attr-child").visible, false)
+      }
+      "inputHidden" - {
+        assertEq(z("#v-input-hidden").visible, false)
+        assertEq(z("#v-input-hidden").hidden, true)
+      }
+      "visibility" - {
+        assertEq(z("#v-vis-hidden").visible, false)
+        assertEq(z("#v-vis-child").visible, false)
+        assertEq(z("#v-vis-override").visible, true)
+        assertEq(z("#v-vis-override").hidden, false)
+      }
+      "opacityZero" - {
+        assertEq(z("#v-opacity-zero").visible, true)
+        assertEq(z("#v-opacity-zero").hidden, false)
+      }
+    }
+
+    "textContent" - {
+      val z = DomZipperJsoup.parseBody(
+        """<section>
+          |  <div id="tc-hidden" style="display: none"><span>nope</span></div>
+          |  <div id="tc-ws">  hello   world  <!-- comment --></div>
+          |  <div id="tc-style"><style>.a{}</style>hi<!-- c --></div>
+          |</section>""".stripMargin)
+
+      "basic" - {
+        assertEq($("h3", _.innerText == "HI").textContent, "HI")
+        assertEq(name.textContent, "")
+      }
+      "hiddenElement" - assertEq(z("#tc-hidden").textContent, "nope")
+      "preservesWhitespace" - assertEq(z("#tc-ws").textContent, "  hello   world  ")
+      "includesStyle" - assertEq(z("#tc-style").textContent, ".a{}hi")
+      "textContents" - assertEq($("form").children1n("h3").textContents, Vector("HI"))
+    }
+
+    "ariaRole" - {
+      val z = DomZipperJsoup.parseBody(
+        """<section>
+          |  <input id="i-text" type="text">
+          |  <input id="i-cb" type="checkbox">
+          |  <input id="i-radio" type="radio">
+          |  <input id="i-num" type="number">
+          |  <input id="i-search" type="search">
+          |  <input id="i-hidden" type="hidden">
+          |  <textarea id="ta">hi</textarea>
+          |  <button id="btn">Go</button>
+          |  <select id="sel-single"><option>a</option></select>
+          |  <select id="sel-multi" multiple><option>a</option></select>
+          |  <h3 id="h">Title</h3>
+          |  <a id="link" href="#">Link</a>
+          |  <a id="no-href">No href</a>
+          |  <nav id="nav"></nav>
+          |  <form id="f-plain"></form>
+          |  <section id="sec-plain"></section>
+          |  <section id="sec-named" aria-label="Details"></section>
+          |  <div id="explicit" role="textbox">ok</div>
+          |  <div id="r-none" role="none">none</div>
+          |  <div id="r-pres" role="presentation">pres</div>
+          |  <div id="plain">plain</div>
+          |</section>""".stripMargin)
+
+      "implicitFormControls" - {
+        assertEq(z("#i-text").ariaRole, Some("textbox"))
+        assertEq(z("#i-cb").ariaRole, Some("checkbox"))
+        assertEq(z("#i-radio").ariaRole, Some("radio"))
+        assertEq(z("#i-num").ariaRole, Some("spinbutton"))
+        assertEq(z("#i-search").ariaRole, Some("searchbox"))
+        assertEq(z("#i-hidden").ariaRole, None)
+        assertEq(z("#ta").ariaRole, Some("textbox"))
+        assertEq(z("#btn").ariaRole, Some("button"))
+        assertEq(z("#sel-single").ariaRole, Some("combobox"))
+        assertEq(z("#sel-multi").ariaRole, Some("listbox"))
+      }
+      "implicitLandmarksAndElements" - {
+        assertEq(z("#h").ariaRole, Some("heading"))
+        assertEq(z("#link").ariaRole, Some("link"))
+        assertEq(z("#no-href").ariaRole, None)
+        assertEq(z("#nav").ariaRole, Some("navigation"))
+        assertEq(z("#f-plain").ariaRole, Some("form"))
+        assertEq(z("#sec-plain").ariaRole, None)
+        assertEq(z("#sec-named").ariaRole, Some("region"))
+      }
+      "explicit" - {
+        assertEq(z("#explicit").ariaRole, Some("textbox"))
+        assertEq(z("#r-none").ariaRole, None)
+        assertEq(z("#r-pres").ariaRole, None)
+      }
+      "generic" - {
+        assertEq(z("#plain").ariaRole, None)
+      }
+    }
+
+    "ancestor" - {
+      def eh = $("form").child("div", 3 of 3)("h3")
+
+      "self" - {
+        assertEq(name.ancestor("input").outerHTML, nameInputHtml)
+        assertEq(name.ancestor("#name").outerHTML, nameInputHtml)
+      }
+      "parent" - assertEq(name.ancestor("div").classes, Set("name"))
+      "nearest" - assertEq(eh.ancestor("div").outerHTML, "<div><h3>EH?</h3></div>")
+      "distant" - {
+        assertEq(eh.ancestor("form").tagName.toLowerCase, "form")
+        assertEq(eh.ancestor("body").tagName.toLowerCase, "body")
+      }
+      "comma" - {
+        assertEq(name.ancestor("form, div.name").tagName.toLowerCase, "div")
+        assertEq(eh.ancestor("form, section").tagName.toLowerCase, "form")
+      }
+      "chaining" - assertEq(name.ancestor("form")("#music").getAttribute("value"), Some("music"))
+      "notFound" - {
+        assert(name.failToOption.ancestor("section").isEmpty)
+        val Left(err) = name.failToEither.ancestor("section")
+        assertContains(err, "DESC:")
+        assertContains(err, "HTML:")
+        intercept[DomZipperException] {
+          name.ancestor("section")
+          ()
+        }
+        ()
+      }
+      "invalidSelector" - {
+        assert(name.failToOption.ancestor("div >").isEmpty)
+        assert(name.failToEither.ancestor("div >").isLeft)
+      }
     }
 
     "predicateQueries" - {

@@ -129,6 +129,14 @@ trait DomZipperBase[F[_], Dom, A, Self[G[_], B] <: DomZipperBase[G, Dom, B, Self
       case x =>
         F fail enrichErr(s"<$x> is not a <SELECT>")
     }
+
+  final override def ancestor(sel: String): F[Self[F, A]] =
+    F.flatMap(F.attempt(_ancestor(sel))) {
+      case Some(a) => F pass addLayer(Layer("ancestor", s":ancestor($sel)", a))
+      case None    => F fail enrichErr(s".ancestor($sel) returned no results.")
+    }
+
+  protected def _ancestor(sel: String): Option[Dom]
 }
 
 object DomZipperBase {

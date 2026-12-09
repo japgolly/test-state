@@ -148,11 +148,24 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
 
   def innerText: String
 
+  /**
+   * Returns the raw text content of the node and its descendants (DOM `Node.textContent`), including hidden elements
+   * and preserving whitespace.
+   *
+   * @since 3.3.0
+   */
+  def textContent: String
+
   def checked: F[Boolean]
 
   def classes: Set[String]
 
-  /** @since 3.3.0 */
+  /**
+   * Checks whether the element is disabled (via native `disabled`, ancestor `<fieldset disabled>` / `<optgroup disabled>`,
+   * or `aria-disabled="true"` on form controls and ARIA roles that support it).
+   *
+   * @since 3.3.0
+   */
   def disabled: F[Boolean]
 
   /** @since 3.3.0 */
@@ -282,6 +295,57 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
    * @since 3.3.0
    */
   def readOnly: F[Boolean]
+
+  /**
+   * Checks whether the element is editable (enabled and not read-only) for form controls (`<input>`, `<textarea>`,
+   * `<select>`), `[contenteditable]` elements, and ARIA editable roles.
+   * Fails if the DOM type doesn't support editability.
+   *
+   * @since 3.3.0
+   */
+  def editable: F[Boolean]
+
+  /**
+   * Checks whether the element is visible (connected, non-empty bounding box on browser backends, not hidden via
+   * `display: none`, `visibility: hidden`/`collapse`, `[hidden]`, or `<input type="hidden">`).
+   * Note: `opacity: 0` is considered visible (matching Playwright).
+   *
+   * @since 3.3.0
+   */
+  def visible: F[Boolean]
+
+  /** @since 3.3.0 */
+  final def hidden: F[Boolean] =
+    F.map(visible)(!_)
+
+  /**
+   * Returns the element's computed WAI-ARIA role (explicit `role` attribute or implicit HTML-AAM role), or `None` if
+   * the element has no semantic role (e.g. `generic`, `none`, `presentation`, or plain `<div>`/`<span>`).
+   *
+   * @since 3.3.0
+   */
+  def ariaRole: Option[String] =
+    DomZipper.computeAriaRole(tagName, getAttribute)
+
+  /**
+   * Traverses the element and its parents (heading toward the document root) until it finds a node that matches the
+   * specified CSS selector.
+   *
+   * @return an error unless a match is found
+   * @since 3.3.0
+   */
+  def ancestor(sel: String): F[Self[F, A]]
+
+  /**
+   * Traverses the element and its parents (heading toward the document root) until it finds a node that matches the
+   * specified CSS selector.
+   *
+   * @return an error unless a match is found
+   * @since 3.3.0
+   */
+  @deprecated("Use .ancestor", "3.3.0")
+  final def closest(sel: String): F[Self[F, A]] =
+    ancestor(sel)
 }
 
 // =====================================================================================================================
@@ -421,6 +485,9 @@ object DomZipper {
     def innerHTMLs: F[C[String]] = map(_.innerHTML)
     def innerTexts: F[C[String]] = map(_.innerText)
 
+    /** @since 3.3.0 */
+    def textContents: F[C[String]] = map(_.textContent)
+
     private def nextPrevCheck: Option[() => F[Unit]] =
       if (prevCheck.isEmpty && (C eq F.C0N))
         None
@@ -515,6 +582,9 @@ object DomZipper {
     /** The capability to check whether the element is disabled. */
     case object Disabled extends Capability
 
+    /** The capability to check whether the element is editable. */
+    case object Editable extends Capability
+
     /** The capability to check whether a field's readOnly property. */
     case object ReadOnly extends Capability
 
@@ -524,7 +594,99 @@ object DomZipper {
     /** The capability to check whether the element has a value (for input fields). */
     case object Value extends Capability
 
+    /** The capability to check whether the element is visible. */
+    case object Visible extends Capability
+
     val all: List[Capability] =
-      Checked :: Disabled :: ReadOnly :: Selected :: Value :: Nil
+      Checked :: Disabled :: Editable :: ReadOnly :: Selected :: Value :: Visible :: Nil
+  }
+
+  private[domzipper] val AriaEditableRoles: Set[String] =
+    Set(
+      "checkbox", "combobox", "grid", "gridcell", "listbox", "radiogroup",
+      "slider", "spinbutton", "textbox", "columnheader", "rowheader",
+      "searchbox", "switch", "treegrid"
+    )
+
+  private[domzipper] val AriaDisabledRoles: Set[String] =
+    AriaEditableRoles ++ Set(
+      "application", "button", "composite", "group", "input", "link",
+      "menu", "menubar", "menuitem", "menuitemcheckbox", "menuitemradio",
+      "option", "radio", "row", "scrollbar", "select", "separator",
+      "tab", "tablist", "toolbar", "tree", "treeitem"
+    )
+
+  private[domzipper] def normalizeAriaRole(role: String): Option[String] =
+    Option(role)
+      .map(_.trim.toLowerCase)
+      .filter(r => r.nonEmpty && r != "generic" && r != "none" && r != "presentation")
+
+  private[domzipper] def computeAriaRole(tagName: String, attr: String => Option[String]): Option[String] = {
+    val explicit = attr("role").map(_.trim).filter(_.nonEmpty)
+    explicit match {
+      case Some(raw) =>
+        val first = raw.split("\\s+")(0).toLowerCase
+        normalizeAriaRole(first)
+      case None =>
+        def hasAccessibleName: Boolean =
+          attr("aria-label").exists(_.trim.nonEmpty) ||
+            attr("aria-labelledby").exists(_.trim.nonEmpty) ||
+            attr("title").exists(_.trim.nonEmpty)
+
+        tagName.toUpperCase match {
+          case "A" | "AREA" => if (attr("href").isDefined) Some("link") else None
+          case "ARTICLE"    => Some("article")
+          case "ASIDE"      => Some("complementary")
+          case "BUTTON"     => Some("button")
+          case "DATALIST"   => Some("listbox")
+          case "DD"         => Some("definition")
+          case "DETAILS"    => Some("group")
+          case "DFN" | "DT" => Some("term")
+          case "DIALOG"     => Some("dialog")
+          case "FIELDSET"   => Some("group")
+          case "FIGURE"     => Some("figure")
+          case "FORM"       => Some("form")
+          case "H1" | "H2" | "H3" | "H4" | "H5" | "H6" => Some("heading")
+          case "HR"         => Some("separator")
+          case "IMG"        => if (attr("alt").contains("") && !hasAccessibleName) None else Some("img")
+          case "INPUT" =>
+            attr("type").map(_.trim.toLowerCase).getOrElse("text") match {
+              case "button" | "image" | "reset" | "submit" => Some("button")
+              case "checkbox"                              => Some("checkbox")
+              case "radio"                                 => Some("radio")
+              case "number"                                => Some("spinbutton")
+              case "range"                                 => Some("slider")
+              case "search"                                => if (attr("list").isDefined) Some("combobox") else Some("searchbox")
+              case "hidden" | "password" | "color"
+                 | "date" | "datetime-local" | "file"
+                 | "month" | "time" | "week"               => None
+              case _                                       => if (attr("list").isDefined) Some("combobox") else Some("textbox")
+            }
+          case "LI"                        => Some("listitem")
+          case "MAIN"                      => Some("main")
+          case "MATH"                      => Some("math")
+          case "MENU" | "OL" | "UL"        => Some("list")
+          case "METER"                     => Some("meter")
+          case "NAV"                       => Some("navigation")
+          case "OPTGROUP"                  => Some("group")
+          case "OPTION"                    => Some("option")
+          case "OUTPUT"                    => Some("status")
+          case "PROGRESS"                  => Some("progressbar")
+          case "SEARCH"                    => Some("search")
+          case "SECTION"                   => if (hasAccessibleName) Some("region") else None
+          case "SELECT" =>
+            val isListbox = attr("multiple").isDefined ||
+              attr("size").exists(s => scala.util.Try(s.trim.toInt).toOption.exists(_ > 1))
+            if (isListbox) Some("listbox") else Some("combobox")
+          case "SUMMARY"                   => Some("button")
+          case "TABLE"                     => Some("table")
+          case "TBODY" | "TFOOT" | "THEAD" => Some("rowgroup")
+          case "TD"                        => Some("cell")
+          case "TEXTAREA"                  => Some("textbox")
+          case "TH"                        => Some("columnheader")
+          case "TR"                        => Some("row")
+          case _                           => None
+        }
+    }
   }
 }

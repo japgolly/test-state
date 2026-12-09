@@ -45,6 +45,10 @@ def child(sel: String, f: DomZipper => Boolean)  : F[DomZipper]
 // Selects the parent element
 def parent: F[DomZipper]
 
+// Traverses the element and its parents (heading toward the document root)
+// until it finds a node that matches the specified CSS selector.
+def ancestor(sel: String): F[DomZipper]
+
 // Finds an optional sub-element, fails if more than one result found
 def find(sel: String, f: DomZipper => Boolean): F[Option[DomZipper]]
 def findChild(sel: String, f: DomZipper => Boolean): F[Option[DomZipper]]
@@ -76,17 +80,20 @@ val usernameField = loginForm.child("input", 1 of 2)
 ### Inspection
 
 ```scala
+def ariaRole: Option[String]
 def checked: F[Boolean]
 def classes: Set[String]
 def count(sel: String): Int
 def describe: String
 def disabled: F[Boolean]
 def dom: Dom
+def editable: F[Boolean]
 def enabled: F[Boolean]
 def exists(sel: String): Boolean
 def exists(sel: String, suchThat: DomZipper => Boolean): Boolean
 def findSelfOrChildWithAttribute(attr: String): F[Option[DomZipper]]
 def getAttribute(name: String): Option[String]
+def hidden: F[Boolean]
 def innerHTML: String
 def innerText: String
 def matches(css: String): F[Boolean]
@@ -96,7 +103,9 @@ def readOnly: F[Boolean]
 def selectedOption: F[DomCollection[Option]]
 def selectedOptionText: F[Option[String]]
 def tagName: String
+def textContent: String
 def value: F[String]
+def visible: F[Boolean]
 ```
 
 ### Comonad
