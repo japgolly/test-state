@@ -1,2 +1,2 @@
 // Dom Zippers Test
-addCommandAlias("dzt", ";domZipperJVM/test ;domZipperJsoup/test ;domZipperJS/test ;domZipperSizzle/test ;domZipperSelenium/test ;domZipperPlaywright/test")
+addCommandAlias("dzt", ";domZipperJVM/test ;domZipperJS/test ;domZipperJsoup/test ;domZipperSizzle/test ;domZipperSelenium/test ;domZipperPlaywright/test")
