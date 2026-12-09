@@ -545,6 +545,65 @@ object DomZipperJsTest extends TestSuite {
       "textContents" - assertEq($("form").children1n("h3").textContents, Vector("HI"))
     }
 
+    "ariaRole" - {
+      val div = dom.document.createElement("div")
+      div.innerHTML =
+        """<section>
+          |  <input id="i-text" type="text">
+          |  <input id="i-cb" type="checkbox">
+          |  <input id="i-radio" type="radio">
+          |  <input id="i-num" type="number">
+          |  <input id="i-search" type="search">
+          |  <input id="i-hidden" type="hidden">
+          |  <textarea id="ta">hi</textarea>
+          |  <button id="btn">Go</button>
+          |  <select id="sel-single"><option>a</option></select>
+          |  <select id="sel-multi" multiple><option>a</option></select>
+          |  <h3 id="h">Title</h3>
+          |  <a id="link" href="#">Link</a>
+          |  <a id="no-href">No href</a>
+          |  <nav id="nav"></nav>
+          |  <form id="f-plain"></form>
+          |  <section id="sec-plain"></section>
+          |  <section id="sec-named" aria-label="Details"></section>
+          |  <div id="explicit" role="textbox">ok</div>
+          |  <div id="r-none" role="none">none</div>
+          |  <div id="r-pres" role="presentation">pres</div>
+          |  <div id="plain">plain</div>
+          |</section>""".stripMargin
+      val z = DomZipperJs(div)
+
+      "implicitFormControls" - {
+        assertEq(z("#i-text").ariaRole, Some("textbox"))
+        assertEq(z("#i-cb").ariaRole, Some("checkbox"))
+        assertEq(z("#i-radio").ariaRole, Some("radio"))
+        assertEq(z("#i-num").ariaRole, Some("spinbutton"))
+        assertEq(z("#i-search").ariaRole, Some("searchbox"))
+        assertEq(z("#i-hidden").ariaRole, None)
+        assertEq(z("#ta").ariaRole, Some("textbox"))
+        assertEq(z("#btn").ariaRole, Some("button"))
+        assertEq(z("#sel-single").ariaRole, Some("combobox"))
+        assertEq(z("#sel-multi").ariaRole, Some("listbox"))
+      }
+      "implicitLandmarksAndElements" - {
+        assertEq(z("#h").ariaRole, Some("heading"))
+        assertEq(z("#link").ariaRole, Some("link"))
+        assertEq(z("#no-href").ariaRole, None)
+        assertEq(z("#nav").ariaRole, Some("navigation"))
+        assertEq(z("#f-plain").ariaRole, Some("form"))
+        assertEq(z("#sec-plain").ariaRole, None)
+        assertEq(z("#sec-named").ariaRole, Some("region"))
+      }
+      "explicit" - {
+        assertEq(z("#explicit").ariaRole, Some("textbox"))
+        assertEq(z("#r-none").ariaRole, None)
+        assertEq(z("#r-pres").ariaRole, None)
+      }
+      "generic" - {
+        assertEq(z("#plain").ariaRole, None)
+      }
+    }
+
     "ancestor" - {
       def eh = $("form").child("div", 3 of 3)("h3")
 

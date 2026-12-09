@@ -319,6 +319,15 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
     F.map(visible)(!_)
 
   /**
+   * Returns the element's computed WAI-ARIA role (explicit `role` attribute or implicit HTML-AAM role), or `None` if
+   * the element has no semantic role (e.g. `generic`, `none`, `presentation`, or plain `<div>`/`<span>`).
+   *
+   * @since 3.3.0
+   */
+  def ariaRole: Option[String] =
+    DomZipper.computeAriaRole(tagName, getAttribute)
+
+  /**
    * Traverses the element and its parents (heading toward the document root) until it finds a node that matches the
    * specified CSS selector.
    *
@@ -606,4 +615,78 @@ object DomZipper {
       "option", "radio", "row", "scrollbar", "select", "separator",
       "tab", "tablist", "toolbar", "tree", "treeitem"
     )
+
+  private[domzipper] def normalizeAriaRole(role: String): Option[String] =
+    Option(role)
+      .map(_.trim.toLowerCase)
+      .filter(r => r.nonEmpty && r != "generic" && r != "none" && r != "presentation")
+
+  private[domzipper] def computeAriaRole(tagName: String, attr: String => Option[String]): Option[String] = {
+    val explicit = attr("role").map(_.trim).filter(_.nonEmpty)
+    explicit match {
+      case Some(raw) =>
+        val first = raw.split("\\s+")(0).toLowerCase
+        normalizeAriaRole(first)
+      case None =>
+        def hasAccessibleName: Boolean =
+          attr("aria-label").exists(_.trim.nonEmpty) ||
+            attr("aria-labelledby").exists(_.trim.nonEmpty) ||
+            attr("title").exists(_.trim.nonEmpty)
+
+        tagName.toUpperCase match {
+          case "A" | "AREA" => if (attr("href").isDefined) Some("link") else None
+          case "ARTICLE"    => Some("article")
+          case "ASIDE"      => Some("complementary")
+          case "BUTTON"     => Some("button")
+          case "DATALIST"   => Some("listbox")
+          case "DD"         => Some("definition")
+          case "DETAILS"    => Some("group")
+          case "DFN" | "DT" => Some("term")
+          case "DIALOG"     => Some("dialog")
+          case "FIELDSET"   => Some("group")
+          case "FIGURE"     => Some("figure")
+          case "FORM"       => Some("form")
+          case "H1" | "H2" | "H3" | "H4" | "H5" | "H6" => Some("heading")
+          case "HR"         => Some("separator")
+          case "IMG"        => if (attr("alt").contains("") && !hasAccessibleName) None else Some("img")
+          case "INPUT" =>
+            attr("type").map(_.trim.toLowerCase).getOrElse("text") match {
+              case "button" | "image" | "reset" | "submit" => Some("button")
+              case "checkbox"                              => Some("checkbox")
+              case "radio"                                 => Some("radio")
+              case "number"                                => Some("spinbutton")
+              case "range"                                 => Some("slider")
+              case "search"                                => if (attr("list").isDefined) Some("combobox") else Some("searchbox")
+              case "hidden" | "password" | "color"
+                 | "date" | "datetime-local" | "file"
+                 | "month" | "time" | "week"               => None
+              case _                                       => if (attr("list").isDefined) Some("combobox") else Some("textbox")
+            }
+          case "LI"                        => Some("listitem")
+          case "MAIN"                      => Some("main")
+          case "MATH"                      => Some("math")
+          case "MENU" | "OL" | "UL"        => Some("list")
+          case "METER"                     => Some("meter")
+          case "NAV"                       => Some("navigation")
+          case "OPTGROUP"                  => Some("group")
+          case "OPTION"                    => Some("option")
+          case "OUTPUT"                    => Some("status")
+          case "PROGRESS"                  => Some("progressbar")
+          case "SEARCH"                    => Some("search")
+          case "SECTION"                   => if (hasAccessibleName) Some("region") else None
+          case "SELECT" =>
+            val isListbox = attr("multiple").isDefined ||
+              attr("size").exists(s => scala.util.Try(s.trim.toInt).toOption.exists(_ > 1))
+            if (isListbox) Some("listbox") else Some("combobox")
+          case "SUMMARY"                   => Some("button")
+          case "TABLE"                     => Some("table")
+          case "TBODY" | "TFOOT" | "THEAD" => Some("rowgroup")
+          case "TD"                        => Some("cell")
+          case "TEXTAREA"                  => Some("textbox")
+          case "TH"                        => Some("columnheader")
+          case "TR"                        => Some("row")
+          case _                           => None
+        }
+    }
+  }
 }

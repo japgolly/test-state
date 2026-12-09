@@ -240,6 +240,9 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
   override def visible: F[Boolean] =
     F pass java.lang.Boolean.TRUE.equals(driver.executeJsOrThrow(DomZipperSeleniumF.visibleJs, dom()))
 
+  override def ariaRole: Option[String] =
+    DomZipper.normalizeAriaRole(dom().getAriaRole())
+
   override protected def _ancestor(sel: String): Option[Dom] =
     Option(driver.executeJsOrThrow("return arguments[0].closest(arguments[1])", dom(), sel).asInstanceOf[WebElement])
       .map(e => () => e)

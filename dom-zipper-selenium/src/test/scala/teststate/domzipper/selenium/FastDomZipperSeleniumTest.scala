@@ -407,6 +407,33 @@ object FastDomZipperSeleniumTest extends TestSuite {
       "textContents" - assertEq($("form").children1n("h3").textContents, Vector("HI"))
     }
 
+    "ariaRole" - {
+      "implicitFormControls" - {
+        assertEq(name.ariaRole, Some("textbox"))
+        assertEq($("input[type=checkbox]", 1 of 2).ariaRole, Some("checkbox"))
+        assertEq($("input[type=radio]", 1 of 2).ariaRole, Some("radio"))
+        assertEq($("#notes").ariaRole, Some("textbox"))
+        assertEq($("#enabled-btn").ariaRole, Some("button"))
+        assertEq($("select", 1 of 2).ariaRole, Some("combobox"))
+        assertEq($("#vis-input-hidden").ariaRole, None)
+      }
+      "implicitElements" - {
+        assertEq($("h3", _.innerText == "HI").ariaRole, Some("heading"))
+        assertEq($("#aria-link").ariaRole, Some("link"))
+        assertEq($("#aria-no-href").ariaRole, None)
+        assertEq($("form").ariaRole, Some("form"))
+      }
+      "explicit" - {
+        assertEq($("#aria-tb").ariaRole, Some("textbox"))
+        assertEq($("#aria-none").ariaRole, None)
+        assertEq($("#aria-pres").ariaRole, None)
+      }
+      "generic" - {
+        assertEq($("#multiline-class").ariaRole, None)
+        assertEq($("#aria-section").ariaRole, None)
+      }
+    }
+
     "ancestor" - {
       def eh = $("form").child("div", 3 of 3)("h3")
 
