@@ -71,6 +71,54 @@ object DomZipperJsoupF {
           isContentEditable(cur.parent())
     }
 
+  private val importantSuffix =
+    Pattern.compile("\\s*!important\\s*$", Pattern.CASE_INSENSITIVE)
+
+  private def inlineStyleProp(el: Element, prop: String): Option[String] =
+    if (!el.hasAttr("style")) None
+    else {
+      var found: Option[String] = None
+      val decls = el.attr("style").split(';')
+      var i = 0
+      while (i < decls.length) {
+        val d = decls(i)
+        val colon = d.indexOf(':')
+        if (colon > 0) {
+          val k = d.substring(0, colon).trim
+          if (k.equalsIgnoreCase(prop)) {
+            val raw = d.substring(colon + 1).trim
+            val v = importantSuffix.matcher(raw).replaceFirst("").trim.toLowerCase
+            if (v.nonEmpty) found = Some(v)
+          }
+        }
+        i += 1
+      }
+      found
+    }
+
+  private def isElementVisible(el: Element): Boolean =
+    if (el.tagName.equalsIgnoreCase("input") && el.attr("type").trim.equalsIgnoreCase("hidden"))
+      false
+    else {
+      @tailrec
+      def loop(cur: Element, visibilityResolved: Boolean): Boolean =
+        cur match {
+          case null | _: Document => true
+          case _ =>
+            if (cur.hasAttr("hidden") || inlineStyleProp(cur, "display").contains("none"))
+              false
+            else if (!visibilityResolved)
+              inlineStyleProp(cur, "visibility") match {
+                case Some("hidden" | "collapse") => false
+                case Some("visible")             => loop(cur.parent(), visibilityResolved = true)
+                case _                           => loop(cur.parent(), visibilityResolved = false)
+              }
+            else
+              loop(cur.parent(), visibilityResolved = true)
+        }
+      loop(el, visibilityResolved = false)
+    }
+
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
 
     def apply(name: String, e: Element)(implicit scrub: HtmlScrub): DomZipperJsoupF[F, Dom] =
@@ -127,6 +175,7 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
+       | DomZipper.Capability.Visible
        => false
   }
 
@@ -231,6 +280,9 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
           F fail enrichErr(s".editable failed on <${dom.getTagName}>.")
     }
   }
+
+  override def visible: F[Boolean] =
+    F pass DomZipperJsoupF.isElementVisible(dom.underlying)
 
   override protected def _ancestor(sel: String): Option[Dom] =
     Option(dom.underlying.closest(sel)).map(JsoupElement.apply)

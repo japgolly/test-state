@@ -70,6 +70,71 @@ object DomZipperJsF {
       case _                                    => isContentEditableAttr(parentElement(cur))
     }
 
+  private def isConnected(el: dom.Element): Boolean =
+    el.asInstanceOf[js.Dynamic].isConnected.asInstanceOf[Any] == true
+
+  private def hasLayoutEngine: Boolean = {
+    val docEl = dom.window.document.documentElement
+    if (docEl == null) false
+    else {
+      val r = docEl.getBoundingClientRect()
+      r.width > 0 || r.height > 0
+    }
+  }
+
+  private def isVisibleWithLayout(el: dom.Element): Boolean =
+    if (!isConnected(el)) false
+    else {
+      val style = dom.window.getComputedStyle(el)
+      if (style == null || style.visibility == "hidden" || style.visibility == "collapse")
+        false
+      else if (style.display == "contents") {
+        var found = false
+        var c = el.firstChild
+        while (c != null && !found) {
+          c match {
+            case ce: dom.Element =>
+              found = isVisibleWithLayout(ce)
+            case _ if c.nodeType == dom.Node.TEXT_NODE =>
+              val range = dom.document.createRange()
+              range.selectNodeContents(c)
+              val r = range.getBoundingClientRect()
+              found = r.width > 0 && r.height > 0
+            case _ => ()
+          }
+          c = c.nextSibling
+        }
+        found
+      } else {
+        val r = el.getBoundingClientRect()
+        r.width > 0 && r.height > 0
+      }
+    }
+
+  private def isVisibleWithoutLayout(el: dom.Element, rootEl: dom.Element): Boolean =
+    if (isConnected(rootEl) && !isConnected(el))
+      false
+    else if (el.tagName.equalsIgnoreCase("INPUT") &&
+             Option(el.getAttribute("type")).exists(_.trim.equalsIgnoreCase("hidden")))
+      false
+    else {
+      val ownStyle = dom.window.getComputedStyle(el)
+      if (ownStyle != null && (ownStyle.visibility == "hidden" || ownStyle.visibility == "collapse"))
+        false
+      else {
+        @tailrec
+        def loop(cur: dom.Element): Boolean =
+          if (cur == null) true
+          else if (cur.hasAttribute("hidden")) false
+          else {
+            val s = dom.window.getComputedStyle(cur)
+            if (s != null && s.display == "none") false
+            else loop(parentElement(cur))
+          }
+        loop(el)
+      }
+    }
+
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
 
     def root(implicit $: CssSelEngine, scrub: HtmlScrub): DomZipperJsF[F, Dom] =
@@ -113,6 +178,7 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
+       | DomZipper.Capability.Visible
        => true
   }
 
@@ -223,6 +289,14 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
         }
     }
   }
+
+  override def visible: F[Boolean] =
+    F pass {
+      if (DomZipperJsF.hasLayoutEngine)
+        DomZipperJsF.isVisibleWithLayout(dom)
+      else
+        DomZipperJsF.isVisibleWithoutLayout(dom, layers.all.head.dom)
+    }
 
   override protected def _ancestor(sel: String): Option[Dom] =
     Option(dom.closest(sel))

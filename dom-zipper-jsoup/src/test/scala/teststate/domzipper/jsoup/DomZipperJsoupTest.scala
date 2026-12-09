@@ -92,6 +92,7 @@ object DomZipperJsoupTest extends TestSuite {
     override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
     override def readOnly: F[Boolean] = F pass dom.attr("readonly").nonEmpty
     override def editable: F[Boolean] = F pass (dom.attr("disabled").isEmpty && dom.attr("readonly").isEmpty)
+    override def visible: F[Boolean] = F pass dom.attr("hidden").isEmpty
     override protected def _ancestor(sel: String): Option[JsoupElement] =
       Option(dom.underlying.closest(sel)).map(JsoupElement.apply)
     override def classes: Set[String] = dom.classNames
@@ -1010,6 +1011,54 @@ object DomZipperJsoupTest extends TestSuite {
           ()
         }
         ()
+      }
+    }
+
+    "visibleAndHidden" - {
+      val z = DomZipperJsoup.parseBody(
+        """<section>
+          |  <div id="v-normal">shown</div>
+          |  <div id="v-none" style="display: none"><span id="v-none-child">nope</span></div>
+          |  <div id="v-important" style="display: none !important">nope</div>
+          |  <div id="v-override" style="display: none; display: block">shown</div>
+          |  <div id="v-hidden-attr" hidden><span id="v-hidden-attr-child">nope</span></div>
+          |  <input id="v-input-hidden" type="hidden" value="secret">
+          |  <div id="v-vis-hidden" style="visibility: hidden"><span id="v-vis-child">nope</span><span id="v-vis-override" style="visibility: visible">shown</span></div>
+          |  <div id="v-opacity-zero" style="opacity: 0">transparent</div>
+          |</section>""".stripMargin)
+
+      "normal" - {
+        assertEq(z("#v-normal").visible, true)
+        assertEq(z("#v-normal").hidden, false)
+      }
+      "displayNone" - {
+        assertEq(z("#v-none").visible, false)
+        assertEq(z("#v-none").hidden, true)
+        assertEq(z("#v-none-child").visible, false)
+        assertEq(z("#v-none-child").hidden, true)
+      }
+      "inlineStylePrecedence" - {
+        assertEq(z("#v-important").visible, false)
+        assertEq(z("#v-override").visible, true)
+      }
+      "hiddenAttr" - {
+        assertEq(z("#v-hidden-attr").visible, false)
+        assertEq(z("#v-hidden-attr").hidden, true)
+        assertEq(z("#v-hidden-attr-child").visible, false)
+      }
+      "inputHidden" - {
+        assertEq(z("#v-input-hidden").visible, false)
+        assertEq(z("#v-input-hidden").hidden, true)
+      }
+      "visibility" - {
+        assertEq(z("#v-vis-hidden").visible, false)
+        assertEq(z("#v-vis-child").visible, false)
+        assertEq(z("#v-vis-override").visible, true)
+        assertEq(z("#v-vis-override").hidden, false)
+      }
+      "opacityZero" - {
+        assertEq(z("#v-opacity-zero").visible, true)
+        assertEq(z("#v-opacity-zero").hidden, false)
       }
     }
 

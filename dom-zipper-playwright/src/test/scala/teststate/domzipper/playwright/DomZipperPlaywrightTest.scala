@@ -273,6 +273,60 @@ object DomZipperPlaywrightTest extends TestSuite {
       }
     }
 
+    "visibleAndHidden" - {
+      "normal" - {
+        assertEq($("#vis-normal").visible, true)
+        assertEq($("#vis-normal").hidden, false)
+      }
+      "displayNone" - {
+        assertEq($("#vis-display-none").visible, false)
+        assertEq($("#vis-display-none").hidden, true)
+        assertEq($("#vis-display-none-child").visible, false)
+        assertEq($("#vis-display-none-child").hidden, true)
+      }
+      "cssClass" - {
+        assertEq($("#vis-css-hidden").visible, false)
+        assertEq($("#vis-css-hidden").hidden, true)
+      }
+      "hiddenAttr" - {
+        assertEq($("#vis-hidden-attr").visible, false)
+        assertEq($("#vis-hidden-attr").hidden, true)
+        assertEq($("#vis-hidden-attr-child").visible, false)
+      }
+      "inputHidden" - {
+        assertEq($("#vis-input-hidden").visible, false)
+        assertEq($("#vis-input-hidden").hidden, true)
+      }
+      "visibility" - {
+        assertEq($("#vis-visibility-hidden").visible, false)
+        assertEq($("#vis-visibility-child").visible, false)
+        assertEq($("#vis-visibility-override").visible, true)
+        assertEq($("#vis-visibility-override").hidden, false)
+      }
+      "opacityZero" - {
+        assertEq($("#vis-opacity-zero").visible, true)
+        assertEq($("#vis-opacity-zero").hidden, false)
+      }
+      "zeroSize" - {
+        assertEq($("#vis-zero-size").visible, false)
+        assertEq($("#vis-zero-size").hidden, true)
+      }
+      "displayContents" - {
+        assertEq($("#vis-display-contents").visible, true)
+        assertEq($("#vis-display-contents").hidden, false)
+      }
+      "live" - {
+        page.evaluate("() => { document.querySelector('#vis-normal').style.display = 'none' }")
+        try {
+          assertEq($("#vis-normal").visible, false)
+          assertEq($("#vis-normal").hidden, true)
+        } finally {
+          page.evaluate("() => { document.querySelector('#vis-normal').style.display = '' }")
+          ()
+        }
+      }
+    }
+
     "ancestor" - {
       def eh = $("form").child("div", 3 of 3)("h3")
 

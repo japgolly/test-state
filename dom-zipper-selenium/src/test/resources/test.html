@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html>
-<head></head>
+<head>
+  <style>.css-hidden { display: none; }</style>
+</head>
 <body class="haha">
 
   <form>
@@ -62,6 +64,18 @@
     <div id="aria-tb-ro" role="textbox" aria-readonly="true">ro</div>
     <div id="aria-tb-dis" role="textbox" aria-disabled="true">dis</div>
     <div id="aria-dis-ancestor" aria-disabled="true"><button id="aria-dis-child-btn">Child</button></div>
+  </section>
+
+  <section id="visible-section">
+    <div id="vis-normal">shown</div>
+    <div id="vis-display-none" style="display: none"><span id="vis-display-none-child">nope</span></div>
+    <div id="vis-css-hidden" class="css-hidden">nope</div>
+    <div id="vis-hidden-attr" hidden><span id="vis-hidden-attr-child">nope</span></div>
+    <input id="vis-input-hidden" type="hidden" value="secret">
+    <div id="vis-visibility-hidden" style="visibility: hidden"><span id="vis-visibility-child">nope</span><span id="vis-visibility-override" style="visibility: visible">shown</span></div>
+    <div id="vis-opacity-zero" style="opacity: 0">transparent</div>
+    <div id="vis-zero-size" style="width: 0; height: 0; overflow: hidden">tiny</div>
+    <div id="vis-display-contents" style="display: contents"><span>shown</span></div>
   </section>
 
   <script>document.querySelector("#contactChoice1").checked=true</script>

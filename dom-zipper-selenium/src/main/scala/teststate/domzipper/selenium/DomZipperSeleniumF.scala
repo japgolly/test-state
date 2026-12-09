@@ -77,6 +77,27 @@ object DomZipperSeleniumF {
        |})(arguments[0]);""".stripMargin
   }
 
+  private val visibleJs: String =
+    """return (function isVis(el) {
+      |  if (!el || !el.isConnected) return false;
+      |  var style = window.getComputedStyle(el);
+      |  if (!style || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+      |  if (style.display === 'contents') {
+      |    for (var c = el.firstChild; c; c = c.nextSibling) {
+      |      if (c.nodeType === 1 && isVis(c)) return true;
+      |      if (c.nodeType === 3) {
+      |        var range = document.createRange();
+      |        range.selectNodeContents(c);
+      |        var cr = range.getBoundingClientRect();
+      |        if (cr.width > 0 && cr.height > 0) return true;
+      |      }
+      |    }
+      |    return false;
+      |  }
+      |  var rect = el.getBoundingClientRect();
+      |  return rect.width > 0 && rect.height > 0;
+      |})(arguments[0]);""".stripMargin
+
   final class Constructors[F[_]](implicit F: ErrorHandler[F]) {
 
     def apply(name: String, webElement: WebElement)(implicit scrub: HtmlScrub, driver: WebDriver): DomZipperSeleniumF[F, Dom] =
@@ -130,6 +151,7 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
+       | DomZipper.Capability.Visible
        => true
   }
 
@@ -211,6 +233,9 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
       case b: java.lang.Boolean => F pass b.booleanValue
       case _                    => F fail enrichErr(s".editable failed on <${dom().getTagName}>.")
     }
+
+  override def visible: F[Boolean] =
+    F pass java.lang.Boolean.TRUE.equals(driver.executeJsOrThrow(DomZipperSeleniumF.visibleJs, dom()))
 
   override protected def _ancestor(sel: String): Option[Dom] =
     Option(driver.executeJsOrThrow("return arguments[0].closest(arguments[1])", dom(), sel).asInstanceOf[WebElement])

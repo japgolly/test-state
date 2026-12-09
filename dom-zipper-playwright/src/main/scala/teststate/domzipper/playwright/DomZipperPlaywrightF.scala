@@ -69,6 +69,7 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
        | DomZipper.Capability.ReadOnly
        | DomZipper.Capability.Selected
        | DomZipper.Capability.Value
+       | DomZipper.Capability.Visible
        => true
   }
 
@@ -137,6 +138,9 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
       case NonFatal(e) =>
         F fail enrichErr(Option(e.getMessage).getOrElse(e.toString))
     }
+
+  override def visible: F[Boolean] =
+    F.attempt(dom.isVisible())
 
   override protected def _ancestor(sel: String): Option[Dom] = {
     val matches = dom.locator("xpath=ancestor-or-self::*").and(dom.page().locator("css=" + sel))

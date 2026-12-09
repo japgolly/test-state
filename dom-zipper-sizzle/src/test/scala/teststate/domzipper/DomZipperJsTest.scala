@@ -456,6 +456,75 @@ object DomZipperJsTest extends TestSuite {
       }
     }
 
+    "visibleAndHidden" - {
+      def withMounted[A](f: DomZipperJs => A): A = {
+        val container = dom.document.createElement("div")
+        container.innerHTML =
+          """<style>.js-css-hidden { display: none; }</style>
+            |<div id="v-normal">shown</div>
+            |<div id="v-none" style="display: none"><span id="v-none-child">nope</span></div>
+            |<div id="v-css-hidden" class="js-css-hidden">nope</div>
+            |<div id="v-hidden-attr" hidden><span id="v-hidden-attr-child">nope</span></div>
+            |<input id="v-input-hidden" type="hidden" value="secret">
+            |<div id="v-vis-hidden" style="visibility: hidden"><span id="v-vis-child">nope</span><span id="v-vis-override" style="visibility: visible">shown</span></div>
+            |<div id="v-opacity-zero" style="opacity: 0">transparent</div>""".stripMargin
+        dom.document.body.appendChild(container)
+        try f(DomZipperJs(container))
+        finally {
+          dom.document.body.removeChild(container)
+          ()
+        }
+      }
+
+      "normal" - withMounted { z =>
+        assertEq(z("#v-normal").visible, true)
+        assertEq(z("#v-normal").hidden, false)
+      }
+      "displayNone" - withMounted { z =>
+        assertEq(z("#v-none").visible, false)
+        assertEq(z("#v-none").hidden, true)
+        assertEq(z("#v-none-child").visible, false)
+        assertEq(z("#v-none-child").hidden, true)
+      }
+      "cssClass" - withMounted { z =>
+        assertEq(z("#v-css-hidden").visible, false)
+        assertEq(z("#v-css-hidden").hidden, true)
+      }
+      "hiddenAttr" - withMounted { z =>
+        assertEq(z("#v-hidden-attr").visible, false)
+        assertEq(z("#v-hidden-attr").hidden, true)
+        assertEq(z("#v-hidden-attr-child").visible, false)
+      }
+      "inputHidden" - withMounted { z =>
+        assertEq(z("#v-input-hidden").visible, false)
+        assertEq(z("#v-input-hidden").hidden, true)
+      }
+      "visibility" - withMounted { z =>
+        assertEq(z("#v-vis-hidden").visible, false)
+        assertEq(z("#v-vis-child").visible, false)
+        assertEq(z("#v-vis-override").visible, true)
+        assertEq(z("#v-vis-override").hidden, false)
+      }
+      "opacityZero" - withMounted { z =>
+        assertEq(z("#v-opacity-zero").visible, true)
+        assertEq(z("#v-opacity-zero").hidden, false)
+      }
+      "live" - withMounted { z =>
+        val el = z("#v-normal")
+        assertEq(el.visible, true)
+        el.domAsHtml.style.display = "none"
+        assertEq(el.visible, false)
+        assertEq(el.hidden, true)
+      }
+      "detached" - withMounted { z =>
+        val el = z("#v-normal")
+        assertEq(el.visible, true)
+        el.dom.parentNode.removeChild(el.dom)
+        assertEq(el.visible, false)
+        assertEq(el.hidden, true)
+      }
+    }
+
     "ancestor" - {
       def eh = $("form").child("div", 3 of 3)("h3")
 

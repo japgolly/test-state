@@ -298,6 +298,19 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
   def editable: F[Boolean]
 
   /**
+   * Checks whether the element is visible (connected, non-empty bounding box on browser backends, not hidden via
+   * `display: none`, `visibility: hidden`/`collapse`, `[hidden]`, or `<input type="hidden">`).
+   * Note: `opacity: 0` is considered visible (matching Playwright).
+   *
+   * @since 3.3.0
+   */
+  def visible: F[Boolean]
+
+  /** @since 3.3.0 */
+  final def hidden: F[Boolean] =
+    F.map(visible)(!_)
+
+  /**
    * Traverses the element and its parents (heading toward the document root) until it finds a node that matches the
    * specified CSS selector.
    *
@@ -561,8 +574,11 @@ object DomZipper {
     /** The capability to check whether the element has a value (for input fields). */
     case object Value extends Capability
 
+    /** The capability to check whether the element is visible. */
+    case object Visible extends Capability
+
     val all: List[Capability] =
-      Checked :: Disabled :: Editable :: ReadOnly :: Selected :: Value :: Nil
+      Checked :: Disabled :: Editable :: ReadOnly :: Selected :: Value :: Visible :: Nil
   }
 
   private[domzipper] val AriaEditableRoles: Set[String] =

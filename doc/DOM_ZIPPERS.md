@@ -89,6 +89,7 @@ def exists(sel: String): Boolean
 def exists(sel: String, suchThat: DomZipper => Boolean): Boolean
 def findSelfOrChildWithAttribute(attr: String): F[Option[DomZipper]]
 def getAttribute(name: String): Option[String]
+def hidden: F[Boolean]
 def innerHTML: String
 def innerText: String
 def matches(css: String): F[Boolean]
@@ -99,6 +100,7 @@ def selectedOption: F[DomCollection[Option]]
 def selectedOptionText: F[Option[String]]
 def tagName: String
 def value: F[String]
+def visible: F[Boolean]
 ```
 
 ### Comonad

@@ -216,6 +216,12 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
     else
       F.flatMap(slow())(_.editable)
 
+  override def visible =
+    if (fast.isCapable(DomZipper.Capability.Visible))
+      fast.visible
+    else
+      F.flatMap(slow())(_.visible)
+
   override def ancestor(sel: String): F[DomZippersFastAndSlow[F, Dom, A]] =
     bimapF(_.ancestor(sel), _.ancestor(sel))
 }
