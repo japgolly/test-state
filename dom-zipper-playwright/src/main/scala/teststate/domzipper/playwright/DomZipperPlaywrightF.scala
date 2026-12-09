@@ -107,6 +107,9 @@ final class DomZipperPlaywrightF[F[_], A](override protected val layers: DomZipp
   override def innerText: String =
     dom.innerText()
 
+  override def textContent: String =
+    Option(dom.textContent()).getOrElse("")
+
   override def value: F[String] =
     Option(dom.evaluate("el => el.value == null ? null : String(el.value)"))
       .map(_.toString) orFail enrichErr(s".value failed on <$tagName>.")

@@ -211,6 +211,9 @@ final class DomZipperSeleniumF[F[_], A](override protected val layers: DomZipper
   override def innerText: String =
     dom().getText()
 
+  override def textContent: String =
+    Option(dom().getDomProperty("textContent")).getOrElse("")
+
   override def checked: F[Boolean] =
     F pass dom().isSelected()
 

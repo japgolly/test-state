@@ -87,6 +87,7 @@ object DomZipperJsoupTest extends TestSuite {
     override protected[domzipper] def _outerHTML = dom.outerHtml
     override protected[domzipper] def _innerHTML = dom.innerHtml
     override def innerText: String = dom.innerText
+    override def textContent: String = dom.textContent
     override def value: F[String] = F pass dom.underlying.`val`()
     override def checked: F[Boolean] = F pass dom.isSelected
     override def disabled: F[Boolean] = F pass dom.attr("disabled").nonEmpty
@@ -1060,6 +1061,24 @@ object DomZipperJsoupTest extends TestSuite {
         assertEq(z("#v-opacity-zero").visible, true)
         assertEq(z("#v-opacity-zero").hidden, false)
       }
+    }
+
+    "textContent" - {
+      val z = DomZipperJsoup.parseBody(
+        """<section>
+          |  <div id="tc-hidden" style="display: none"><span>nope</span></div>
+          |  <div id="tc-ws">  hello   world  <!-- comment --></div>
+          |  <div id="tc-style"><style>.a{}</style>hi<!-- c --></div>
+          |</section>""".stripMargin)
+
+      "basic" - {
+        assertEq($("h3", _.innerText == "HI").textContent, "HI")
+        assertEq(name.textContent, "")
+      }
+      "hiddenElement" - assertEq(z("#tc-hidden").textContent, "nope")
+      "preservesWhitespace" - assertEq(z("#tc-ws").textContent, "  hello   world  ")
+      "includesStyle" - assertEq(z("#tc-style").textContent, ".a{}hi")
+      "textContents" - assertEq($("form").children1n("h3").textContents, Vector("HI"))
     }
 
     "ancestor" - {

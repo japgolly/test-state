@@ -394,6 +394,19 @@ object FastDomZipperSeleniumTest extends TestSuite {
       }
     }
 
+    "textContent" - {
+      "basic" - {
+        assertEq($("h3", _.innerText == "HI").textContent, "HI")
+        assertEq(name.textContent, "")
+      }
+      "hiddenElement" - {
+        assertEq($("#vis-display-none").textContent, "nope")
+        assertEq($("#tc-mixed").textContent, "shownhidden")
+      }
+      "preservesWhitespace" - assertEq($("#tc-whitespace").textContent, "  hello   world  ")
+      "textContents" - assertEq($("form").children1n("h3").textContents, Vector("HI"))
+    }
+
     "ancestor" - {
       def eh = $("form").child("div", 3 of 3)("h3")
 

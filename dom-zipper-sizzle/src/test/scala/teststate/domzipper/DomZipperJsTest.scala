@@ -525,6 +525,26 @@ object DomZipperJsTest extends TestSuite {
       }
     }
 
+    "textContent" - {
+      val div = dom.document.createElement("div")
+      div.innerHTML =
+        """<section>
+          |  <div id="tc-hidden" style="display: none"><span>nope</span></div>
+          |  <div id="tc-ws">  hello   world  <!-- comment --></div>
+          |  <div id="tc-style"><style>.a{}</style>hi<!-- c --></div>
+          |</section>""".stripMargin
+      val z = DomZipperJs(div)
+
+      "basic" - {
+        assertEq($("h3", _.innerText == "HI").textContent, "HI")
+        assertEq(name.textContent, "")
+      }
+      "hiddenElement" - assertEq(z("#tc-hidden").textContent, "nope")
+      "preservesWhitespace" - assertEq(z("#tc-ws").textContent, "  hello   world  ")
+      "includesStyle" - assertEq(z("#tc-style").textContent, ".a{}hi")
+      "textContents" - assertEq($("form").children1n("h3").textContents, Vector("HI"))
+    }
+
     "ancestor" - {
       def eh = $("form").child("div", 3 of 3)("h3")
 

@@ -148,6 +148,14 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
 
   def innerText: String
 
+  /**
+   * Returns the raw text content of the node and its descendants (DOM `Node.textContent`), including hidden elements
+   * and preserving whitespace.
+   *
+   * @since 3.3.0
+   */
+  def textContent: String
+
   def checked: F[Boolean]
 
   def classes: Set[String]
@@ -467,6 +475,9 @@ object DomZipper {
     def outerHTMLs: F[C[String]] = map(_.outerHTML)
     def innerHTMLs: F[C[String]] = map(_.innerHTML)
     def innerTexts: F[C[String]] = map(_.innerText)
+
+    /** @since 3.3.0 */
+    def textContents: F[C[String]] = map(_.textContent)
 
     private def nextPrevCheck: Option[() => F[Unit]] =
       if (prevCheck.isEmpty && (C eq F.C0N))

@@ -211,6 +211,9 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
   override def innerText: String =
     dom.innerText
 
+  override def textContent: String =
+    dom.textContent
+
   override def value: F[String] =
     dom.getTagName.toUpperCase match {
       case "TEXTAREA" =>

@@ -99,6 +99,7 @@ def readOnly: F[Boolean]
 def selectedOption: F[DomCollection[Option]]
 def selectedOptionText: F[Option[String]]
 def tagName: String
+def textContent: String
 def value: F[String]
 def visible: F[Boolean]
 ```

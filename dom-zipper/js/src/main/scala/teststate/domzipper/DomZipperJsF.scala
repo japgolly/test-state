@@ -227,6 +227,9 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   override def innerText: String =
     dom.textContent.trim
 
+  override def textContent: String =
+    Option(dom.textContent).getOrElse("")
+
   override def checked: F[Boolean] =
     dynamicMethod[Boolean](_.checked) orFail enrichErr(s".checked failed on $dom.")
 
