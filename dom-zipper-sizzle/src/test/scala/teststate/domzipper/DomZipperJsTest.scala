@@ -255,31 +255,72 @@ object DomZipperJsTest extends TestSuite {
     }
 
     "disabledAndEnabled" - {
-      val div = dom.document.createElement("div")
-      div.innerHTML =
-        """<form>
-          |  <input id="e1" type="text">
-          |  <input id="d1" type="text" disabled>
-          |  <button id="b1">Go</button>
-          |  <button id="b2" disabled>Stop</button>
-          |</form>""".stripMargin
-      val z = DomZipperJs(div)
-      assertEq(z("#e1").disabled, false)
-      assertEq(z("#e1").enabled, true)
-      assertEq(z("#d1").disabled, true)
-      assertEq(z("#d1").enabled, false)
-      assertEq(z("#b1").disabled, false)
-      assertEq(z("#b2").disabled, true)
+      def mkZipper() = {
+        val div = dom.document.createElement("div")
+        div.innerHTML =
+          """<form>
+            |  <input id="e1" type="text">
+            |  <input id="d1" type="text" disabled>
+            |  <button id="b1">Go</button>
+            |  <button id="b2" disabled>Stop</button>
+            |  <fieldset disabled>
+            |    <legend><input id="fs-legend" type="text"></legend>
+            |    <input id="fs-dis" type="text">
+            |  </fieldset>
+            |  <div id="aria-tb" role="textbox">ok</div>
+            |  <div id="aria-tb-dis" role="textbox" aria-disabled="true">dis</div>
+            |  <div id="aria-ancestor" aria-disabled="true"><button id="aria-child-btn">Child</button></div>
+            |  <div id="plain-aria-dis" aria-disabled="true">plain</div>
+            |</form>""".stripMargin
+        DomZipperJs(div)
+      }
 
-      // Live mutation
-      val input = z("#e1").domAsInput
-      input.disabled = true
-      assertEq(z("#e1").disabled, true)
-      assertEq(z("#e1").enabled, false)
-
-      // Non-form element fails cleanly via ErrorHandler
-      assertEq(z.failToOption.disabled, None)
-      assert(z.failToEither.disabled.isLeft)
+      "input" - {
+        val z = mkZipper()
+        assertEq(z("#e1").disabled, false)
+        assertEq(z("#e1").enabled, true)
+        assertEq(z("#d1").disabled, true)
+        assertEq(z("#d1").enabled, false)
+      }
+      "button" - {
+        val z = mkZipper()
+        assertEq(z("#b1").disabled, false)
+        assertEq(z("#b1").enabled, true)
+        assertEq(z("#b2").disabled, true)
+        assertEq(z("#b2").enabled, false)
+      }
+      "fieldsetDisabled" - {
+        val z = mkZipper()
+        assertEq(z("#fs-dis").disabled, true)
+        assertEq(z("#fs-dis").enabled, false)
+        assertEq(z("#fs-legend").disabled, false)
+        assertEq(z("#fs-legend").enabled, true)
+      }
+      "ariaRole" - {
+        val z = mkZipper()
+        assertEq(z("#aria-tb").disabled, false)
+        assertEq(z("#aria-tb").enabled, true)
+        assertEq(z("#aria-tb-dis").disabled, true)
+        assertEq(z("#aria-tb-dis").enabled, false)
+      }
+      "ariaAncestor" - {
+        val z = mkZipper()
+        assertEq(z("#aria-child-btn").disabled, true)
+        assertEq(z("#aria-child-btn").enabled, false)
+      }
+      "plainElement" - {
+        val z = mkZipper()
+        assertEq(z("#plain-aria-dis").disabled, false)
+        assertEq(z("#plain-aria-dis").enabled, true)
+        assertEq(z.disabled, false)
+        assertEq(z.enabled, true)
+      }
+      "live" - {
+        val z = mkZipper()
+        z("#e1").domAsInput.disabled = true
+        assertEq(z("#e1").disabled, true)
+        assertEq(z("#e1").enabled, false)
+      }
     }
 
     "readOnly" - {

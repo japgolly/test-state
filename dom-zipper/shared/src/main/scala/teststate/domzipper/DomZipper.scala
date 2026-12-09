@@ -152,7 +152,12 @@ trait DomZipper[F[_], Dom, A, Self[G[_], B] <: DomZipper[G, Dom, B, Self]] {
 
   def classes: Set[String]
 
-  /** @since 3.3.0 */
+  /**
+   * Checks whether the element is disabled (via native `disabled`, ancestor `<fieldset disabled>` / `<optgroup disabled>`,
+   * or `aria-disabled="true"` on form controls and ARIA roles that support it).
+   *
+   * @since 3.3.0
+   */
   def disabled: F[Boolean]
 
   /** @since 3.3.0 */
@@ -565,5 +570,13 @@ object DomZipper {
       "checkbox", "combobox", "grid", "gridcell", "listbox", "radiogroup",
       "slider", "spinbutton", "textbox", "columnheader", "rowheader",
       "searchbox", "switch", "treegrid"
+    )
+
+  private[domzipper] val AriaDisabledRoles: Set[String] =
+    AriaEditableRoles ++ Set(
+      "application", "button", "composite", "group", "input", "link",
+      "menu", "menubar", "menuitem", "menuitemcheckbox", "menuitemradio",
+      "option", "radio", "row", "scrollbar", "select", "separator",
+      "tab", "tablist", "toolbar", "tree", "treeitem"
     )
 }

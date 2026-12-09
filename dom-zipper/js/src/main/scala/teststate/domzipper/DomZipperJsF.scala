@@ -164,8 +164,25 @@ final class DomZipperJsF[F[_], A](override protected val layers: DomZipperBase.L
   override def checked: F[Boolean] =
     dynamicMethod[Boolean](_.checked) orFail enrichErr(s".checked failed on $dom.")
 
-  override def disabled: F[Boolean] =
-    dynamicMethod[Boolean](_.disabled) orFail enrichErr(s".disabled failed on $dom.")
+  override def disabled: F[Boolean] = {
+    val propDisabled = dynamicMethod[Boolean](_.disabled).getOrElse(false)
+    dom.tagName.toUpperCase match {
+      case "BUTTON" | "INPUT" | "SELECT" | "TEXTAREA" | "FIELDSET" =>
+        F pass (propDisabled || DomZipperJsF.isInDisabledFieldset(dom, DomZipperJsF.parentElement(dom)) || DomZipperJsF.isAriaDisabled(dom))
+      case "OPTION" =>
+        val optgroupDisabled = Option(DomZipperJsF.parentElement(dom)).exists(p =>
+          p.tagName.equalsIgnoreCase("OPTGROUP") &&
+            (p.hasAttribute("disabled") || p.asInstanceOf[js.Dynamic].disabled.asInstanceOf[Any] == true))
+        F pass (propDisabled || optgroupDisabled || DomZipperJsF.isAriaDisabled(dom))
+      case "OPTGROUP" =>
+        F pass (propDisabled || DomZipperJsF.isAriaDisabled(dom))
+      case "A" | "AREA" if dom.hasAttribute("href") =>
+        F pass DomZipperJsF.isAriaDisabled(dom)
+      case _ =>
+        val role = Option(dom.getAttribute("role")).fold("")(_.trim.toLowerCase)
+        F pass (DomZipper.AriaDisabledRoles.contains(role) && DomZipperJsF.isAriaDisabled(dom))
+    }
+  }
 
   override def classes: Set[String] = {
     val c = dom.classList

@@ -865,15 +865,50 @@ object DomZipperJsoupTest extends TestSuite {
           |  <input id="d1" type="text" disabled>
           |  <button id="e2">Go</button>
           |  <button id="d2" disabled="disabled">Stop</button>
+          |  <fieldset disabled>
+          |    <legend><input id="fs-legend" type="text"></legend>
+          |    <input id="fs-dis" type="text">
+          |  </fieldset>
+          |  <div id="aria-tb" role="textbox">ok</div>
+          |  <div id="aria-tb-dis" role="textbox" aria-disabled="true">dis</div>
+          |  <div id="aria-ancestor" aria-disabled="true"><button id="aria-child-btn">Child</button></div>
+          |  <div id="plain-aria-dis" aria-disabled="true">plain</div>
           |</form>""".stripMargin)
-      assertEq(z("#e1").disabled, false)
-      assertEq(z("#e1").enabled, true)
-      assertEq(z("#d1").disabled, true)
-      assertEq(z("#d1").enabled, false)
-      assertEq(z("#e2").disabled, false)
-      assertEq(z("#e2").enabled, true)
-      assertEq(z("#d2").disabled, true)
-      assertEq(z("#d2").enabled, false)
+
+      "input" - {
+        assertEq(z("#e1").disabled, false)
+        assertEq(z("#e1").enabled, true)
+        assertEq(z("#d1").disabled, true)
+        assertEq(z("#d1").enabled, false)
+      }
+      "button" - {
+        assertEq(z("#e2").disabled, false)
+        assertEq(z("#e2").enabled, true)
+        assertEq(z("#d2").disabled, true)
+        assertEq(z("#d2").enabled, false)
+      }
+      "fieldsetDisabled" - {
+        assertEq(z("#fs-dis").disabled, true)
+        assertEq(z("#fs-dis").enabled, false)
+        assertEq(z("#fs-legend").disabled, false)
+        assertEq(z("#fs-legend").enabled, true)
+      }
+      "ariaRole" - {
+        assertEq(z("#aria-tb").disabled, false)
+        assertEq(z("#aria-tb").enabled, true)
+        assertEq(z("#aria-tb-dis").disabled, true)
+        assertEq(z("#aria-tb-dis").enabled, false)
+      }
+      "ariaAncestor" - {
+        assertEq(z("#aria-child-btn").disabled, true)
+        assertEq(z("#aria-child-btn").enabled, false)
+      }
+      "plainElement" - {
+        assertEq(z("#plain-aria-dis").disabled, false)
+        assertEq(z("#plain-aria-dis").enabled, true)
+        assertEq(z("form").disabled, false)
+        assertEq(z("form").enabled, true)
+      }
     }
 
     "readOnly" - {

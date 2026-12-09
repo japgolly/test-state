@@ -180,8 +180,23 @@ final class DomZipperJsoupF[F[_], A](override protected val layers: DomZipperBas
   override def checked: F[Boolean] =
     F pass dom.isSelected
 
-  override def disabled: F[Boolean] =
-    F pass dom.attr("disabled").nonEmpty
+  override def disabled: F[Boolean] = {
+    val el = dom.underlying
+    dom.getTagName.toUpperCase match {
+      case "BUTTON" | "INPUT" | "SELECT" | "TEXTAREA" | "FIELDSET" =>
+        F pass (el.hasAttr("disabled") || DomZipperJsoupF.isInDisabledFieldset(el, el.parent()) || DomZipperJsoupF.isAriaDisabled(el))
+      case "OPTION" =>
+        val optgroupDisabled = Option(el.parent()).exists(p => p.tagName.equalsIgnoreCase("optgroup") && p.hasAttr("disabled"))
+        F pass (el.hasAttr("disabled") || optgroupDisabled || DomZipperJsoupF.isAriaDisabled(el))
+      case "OPTGROUP" =>
+        F pass (el.hasAttr("disabled") || DomZipperJsoupF.isAriaDisabled(el))
+      case "A" | "AREA" if el.hasAttr("href") =>
+        F pass DomZipperJsoupF.isAriaDisabled(el)
+      case _ =>
+        val role = el.attr("role").trim.toLowerCase
+        F pass (DomZipper.AriaDisabledRoles.contains(role) && DomZipperJsoupF.isAriaDisabled(el))
+    }
+  }
 
   override def classes: Set[String] =
     dom.classNames

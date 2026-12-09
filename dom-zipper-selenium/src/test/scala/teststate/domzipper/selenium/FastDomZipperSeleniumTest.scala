@@ -199,21 +199,50 @@ object FastDomZipperSeleniumTest extends TestSuite {
     }
 
     "disabledAndEnabled" - {
-      assertEq(name.disabled, false)
-      assertEq(name.enabled, true)
-      assertEq($("#disabled-input").disabled, true)
-      assertEq($("#disabled-input").enabled, false)
-      assertEq($("#enabled-btn").disabled, false)
-      assertEq($("#disabled-btn").disabled, true)
-
-      // Live mutation proves disabled delegates to slow Selenium backend
-      driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = true")
-      try {
-        assertEq($("#enabled-btn").disabled, true)
-        assertEq($("#enabled-btn").enabled, false)
-      } finally {
-        driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = false")
-        ()
+      "input" - {
+        assertEq(name.disabled, false)
+        assertEq(name.enabled, true)
+        assertEq($("#disabled-input").disabled, true)
+        assertEq($("#disabled-input").enabled, false)
+      }
+      "button" - {
+        assertEq($("#enabled-btn").disabled, false)
+        assertEq($("#enabled-btn").enabled, true)
+        assertEq($("#disabled-btn").disabled, true)
+        assertEq($("#disabled-btn").enabled, false)
+      }
+      "fieldsetDisabled" - {
+        assertEq($("#fs-disabled-input").disabled, true)
+        assertEq($("#fs-disabled-input").enabled, false)
+        assertEq($("#fs-legend-input").disabled, false)
+        assertEq($("#fs-legend-input").enabled, true)
+      }
+      "ariaRole" - {
+        assertEq($("#aria-tb").disabled, false)
+        assertEq($("#aria-tb").enabled, true)
+        assertEq($("#aria-tb-dis").disabled, true)
+        assertEq($("#aria-tb-dis").enabled, false)
+      }
+      "ariaAncestor" - {
+        assertEq($("#aria-dis-child-btn").disabled, true)
+        assertEq($("#aria-dis-child-btn").enabled, false)
+      }
+      "plainElement" - {
+        assertEq($("#ce-aria-disabled").disabled, false)
+        assertEq($("#ce-aria-disabled").enabled, true)
+        assertEq($("#multiline-class").disabled, false)
+        assertEq($("#multiline-class").enabled, true)
+      }
+      "live" - {
+        // Live mutation proves disabled delegates to slow Selenium backend
+        driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = true")
+        try {
+          assertEq($("#enabled-btn").disabled, true)
+          assertEq($("#enabled-btn").enabled, false)
+        } finally {
+          driver.executeJsOrThrow("document.querySelector('#enabled-btn').disabled = false")
+          ()
+        }
       }
     }
 
