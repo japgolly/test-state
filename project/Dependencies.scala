@@ -19,7 +19,7 @@ object Dependencies {
     val scala3          = "3.3.9"
     val scalaJsDom      = "2.8.1"
     val scalaJsReact    = "2.1.4"
-    val selenium        = "4.54.0"
+    val selenium        = "4.55.0"
     val sizzle          = "2.3.0"
     val univEq          = "2.1.0"
     val zio             = "2.1.27"
