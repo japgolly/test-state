@@ -30,7 +30,7 @@ object Dependencies {
     val monocle         = "3.3.0"
     val reactJs         = "17.0.2"
     val scalaJsJavaTime = "2.4.0"
-    val sttpClient      = "4.0.27"
+    val sttpClient      = "4.1.6"
     val tapir           = "1.13.33"
     val utest           = "0.8.4"
   }
