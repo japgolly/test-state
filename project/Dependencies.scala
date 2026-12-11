@@ -31,7 +31,7 @@ object Dependencies {
     val reactJs         = "17.0.2"
     val scalaJsJavaTime = "2.4.0"
     val sttpClient      = "4.0.27"
-    val tapir           = "1.13.33"
+    val tapir           = "1.14.3"
     val utest           = "0.8.4"
   }
 
