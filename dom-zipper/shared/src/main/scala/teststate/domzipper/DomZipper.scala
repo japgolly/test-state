@@ -675,8 +675,7 @@ object DomZipper {
           case "SEARCH"                    => Some("search")
           case "SECTION"                   => if (hasAccessibleName) Some("region") else None
           case "SELECT" =>
-            val isListbox = attr("multiple").isDefined ||
-              attr("size").exists(s => scala.util.Try(s.trim.toInt).toOption.exists(_ > 1))
+            val isListbox = attr("multiple").isDefined || attr("size").exists(_.trim.toIntOption.exists(_ > 1))
             if (isListbox) Some("listbox") else Some("combobox")
           case "SUMMARY"                   => Some("button")
           case "TABLE"                     => Some("table")

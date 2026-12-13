@@ -60,8 +60,7 @@ object ErrorHandler {
     override def map[A, B](r: A)(f: A => B)     = f(r)
     override def flatMap[A, B](r: A)(f: A => B) = f(r)
 
-    override def attempt[A](a: => A): A =
-      a
+    override def attempt[A](a: => A): A         = a
 
     override def toEither[A](r: => A): Either[String, A] =
       try Right(r) catch {

@@ -111,7 +111,7 @@ sealed trait DomZippersFastAndSlow[F[_], Dom, A] extends DomZipperBase.Store[F, 
   override def matches     (css: String)  = fast.matches(css)
   override def getAttribute(name: String) = fast.getAttribute(name)
 
-  override def tagName   = fast.tagName
+  override def tagName     = fast.tagName
   override def innerText   = fast.innerText
   override def textContent = fast.textContent
   override def classes     = fast.classes
