@@ -75,11 +75,11 @@ object Dsl {
       sleep(Duration.ofMillis(milliseconds))
 
     /** Update the state and continue the loop. */
-    def setState(s: S): LoopStep =
+    final def setState(s: S): LoopStep =
       act(emptyAction.updateState(_ => s))
 
     /** Update the state and break the loop. */
-    def setStateAndBreak(s: S): LoopStep =
+    final def setStateAndBreak(s: S): LoopStep =
       LoopStep.Break(Some(_ => Right(s)))
 
     /** Update the state, sleep for a specified duration, then continue the loop. */
@@ -89,6 +89,54 @@ object Dsl {
     /** Update the state, sleep for a specified number of milliseconds, then continue the loop. */
     final def setStateAndSleepMs(s: S, milliseconds: Long): LoopStep =
       setStateAndSleep(s, Duration.ofMillis(milliseconds))
+
+    /** Update the state and continue the loop. */
+    final def setStateAttempt(a: E Or S): LoopStep =
+      act(emptyAction.updateStateAttempt(_ => a))
+
+    /** Update the state and break the loop. */
+    final def setStateAttemptAndBreak(a: E Or S): LoopStep =
+      LoopStep.Break(Some(_ => a))
+
+    /** Update the state, sleep for a specified duration, then continue the loop. */
+    final def setStateAttemptAndSleep(a: E Or S, duration: Duration): LoopStep =
+      LoopStep.Sleep(duration, Some(_ => a))
+
+    /** Update the state, sleep for a specified number of milliseconds, then continue the loop. */
+    final def setStateAttemptAndSleepMs(a: E Or S, milliseconds: Long): LoopStep =
+      setStateAttemptAndSleep(a, Duration.ofMillis(milliseconds))
+
+    /** Update the state and continue the loop. */
+    final def setStateBy(f: OS => S): LoopStep =
+      act(emptyAction.updateStateBy(f))
+
+    /** Update the state and break the loop. */
+    final def setStateByAndBreak(f: OS => S): LoopStep =
+      LoopStep.Break(Some(os => Right(f(os))))
+
+    /** Update the state, sleep for a specified duration, then continue the loop. */
+    final def setStateByAndSleep(f: OS => S, duration: Duration): LoopStep =
+      LoopStep.Sleep(duration, Some(os => Right(f(os))))
+
+    /** Update the state, sleep for a specified number of milliseconds, then continue the loop. */
+    final def setStateByAndSleepMs(f: OS => S, milliseconds: Long): LoopStep =
+      setStateByAndSleep(f, Duration.ofMillis(milliseconds))
+
+    /** Update the state and continue the loop. */
+    final def setStateAttemptBy(f: OS => E Or S): LoopStep =
+      act(emptyAction.updateStateAttemptBy(f))
+
+    /** Update the state and break the loop. */
+    final def setStateAttemptByAndBreak(f: OS => E Or S): LoopStep =
+      LoopStep.Break(Some(f))
+
+    /** Update the state, sleep for a specified duration, then continue the loop. */
+    final def setStateAttemptByAndSleep(f: OS => E Or S, duration: Duration): LoopStep =
+      LoopStep.Sleep(duration, Some(f))
+
+    /** Update the state, sleep for a specified number of milliseconds, then continue the loop. */
+    final def setStateAttemptByAndSleepMs(f: OS => E Or S, milliseconds: Long): LoopStep =
+      setStateAttemptByAndSleep(f, Duration.ofMillis(milliseconds))
   }
 }
 

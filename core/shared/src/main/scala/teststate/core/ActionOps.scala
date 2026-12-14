@@ -319,7 +319,7 @@ object ActionOps {
               SubTest(a.modS(name, m), i, c)
 
             case Loop(run, c) =>
-              Loop(ros => run(ros).modS(m, ros.obs), c)
+              Loop(ros => run(ros).modS(m), c)
           }
       }
 

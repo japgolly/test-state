@@ -928,13 +928,13 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                         _withRetryFI(Retry.Scope.Action, evalStep(curRos))(retryStep, _._2.isLeft)
                       }
 
-                      def runSleep(stepRos: ROS, accHistory: H, duration: JavaDuration, modState: Option[S => E Or S]): F[LoopState Or LoopDone] = {
+                      def runSleep(stepRos: ROS, accHistory: H, duration: JavaDuration, modState: Option[OS[O, S] => E Or S]): F[LoopState Or LoopDone] = {
                         val stateResult: FE Or S =
                           modState match {
                             case None =>
                               Right(stepRos.state)
                             case Some(f) =>
-                              attempt.attempt(f(stepRos.state)) match {
+                              attempt.attempt(f(stepRos)) match {
                                 case Right(Right(s2)) => Right(s2)
                                 case Right(Left(e))   => Left(Failure NoCause e)
                                 case Left(fe)         => Left(fe)
@@ -1053,7 +1053,7 @@ private final class Runner[F[_], R, O, S, E](retryPolicy: Retry.Policy, callback
                                         case None =>
                                           Right(stepRos)
                                         case Some(f) =>
-                                          attempt.attempt(f(stepRos.state)) match {
+                                          attempt.attempt(f(stepRos)) match {
                                             case Right(Right(s2)) => Right(stepRos.withState(s2))
                                             case Right(Left(e))   => Left(Failure NoCause e)
                                             case Left(fe)         => Left(fe)
