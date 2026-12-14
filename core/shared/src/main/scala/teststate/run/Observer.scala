@@ -89,7 +89,7 @@ final case class Observer[F[_], R, O, E](observe: R => F[E Or O])(implicit F: Ex
           case Left(t)         => t.toString.takeWhile(_ != '\n')
         }
       val icon   = if (success) ok else ko
-      val durStr = ReportFormat.Default.StatsFormat.sec1(dur.toScala)
+      val durStr = ReportFormat.Default.StatsFormat.sec1(dur.toScala).replace(" ", "")
       val obs    = if (logObs && success) s" $yellow$displayObs$reset" else ""
       val err    = if (!success) s" $red$displayObs$reset" else ""
       F.point {

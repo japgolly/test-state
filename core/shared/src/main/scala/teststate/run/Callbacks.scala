@@ -110,7 +110,7 @@ object Callbacks {
         val ko = s"$red✘$reset"
         timed((ros, name, oe, dur) => F.point {
           val icon   = if (oe.isEmpty) ok else ko
-          val durStr = ReportFormat.Default.StatsFormat.sec1(dur.toScala)
+          val durStr = ReportFormat.Default.StatsFormat.sec1(dur.toScala).replace(" ", "")
           val state  = if (logState && () != ros.state) s" $blue${ros.state}$reset" else ""
           val obs    = if (logObs) s" $yellow${ros.obs}$reset" else ""
           val err    = oe.fold("")(e => s" $red$e$reset")
