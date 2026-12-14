@@ -22,7 +22,7 @@ object Dependencies {
     val selenium        = "4.54.0"
     val sizzle          = "2.3.0"
     val univEq          = "2.1.0"
-    val zio             = "2.1.27"
+    val zio             = "2.1.28"
 
     // Internal
     val http4s          = "0.23.39"
