@@ -26,6 +26,29 @@ final case class Observer[F[_], R, O, E](observe: R => F[E Or O])(implicit F: Ex
   def mapE[EE](f: E => EE): Observer[F, R, O, EE] =
     new Observer(r => F.map(observe(r))(_ leftMap f))
 
+  /** @since 3.4.0 */
+  def tap[A](f: O => F[A]): Observer[F, R, O, E] =
+    new Observer(r => F.flatMap(observe(r)) {
+      case ro @ Right(o) => F.map(f(o))(_ => ro)
+      case l @ Left(_)   => F.pure(l)
+    })
+
+  /** @since 3.4.0 */
+  def tapAttemptTimed[A](f: (Throwable Or (E Or O), Duration) => F[A]): Observer[F, R, O, E] =
+    new Observer(r => F.flatMap(F.now) { start =>
+      F.flatMap(F.attempt(observe(r))) { attempt =>
+        F.flatMap(F.now) { end =>
+          val dur = Duration.between(start, end)
+          F.flatMap(f(attempt, dur)) { _ =>
+            F.point(attempt match {
+              case Right(result) => result
+              case Left(t)       => throw t
+            })
+          }
+        }
+      }
+    })
+
   /** Logs the observation and its duration after it completes.
     *
     * @since 3.3.0
@@ -54,34 +77,25 @@ final case class Observer[F[_], R, O, E](observe: R => F[E Or O])(implicit F: Ex
     }
     val ok = s"$green✓$reset"
     val ko = s"$red✘$reset"
-    new Observer(r => F.flatMap(F.now) { start =>
-      F.flatMap(F.attempt(observe(r))) { attempt =>
-        val success = attempt match {
-          case Right(Right(_)) => true
-          case _               => false
-        }
-        def displayObs: String =
-          attempt match {
-            case Right(Right(o)) => "" + o
-            case Right(Left(e))  => "" + e
-            case Left(t)         => t.toString.takeWhile(_ != '\n')
-          }
-        F.flatMap(F.now) { end =>
-          val icon   = if (success) ok else ko
-          val dur    = Duration.between(start, end).toScala
-          val durStr = ReportFormat.Default.StatsFormat.sec1(dur)
-          val obs    = if (logObs && success) s" $yellow$displayObs$reset" else ""
-          val err    = if (!success) s" $red$displayObs$reset" else ""
-          F.point {
-            println(s"$icon Observation $grey$durStr$reset$obs$err")
-            attempt match {
-              case Right(result) => result
-              case Left(t)       => throw t
-            }
-          }
-        }
+    tapAttemptTimed { (attempt, dur) =>
+      val success = attempt match {
+        case Right(Right(_)) => true
+        case _               => false
       }
-    })
+      def displayObs: String =
+        attempt match {
+          case Right(Right(o)) => "" + o
+          case Right(Left(e))  => "" + e
+          case Left(t)         => t.toString.takeWhile(_ != '\n')
+        }
+      val icon   = if (success) ok else ko
+      val durStr = ReportFormat.Default.StatsFormat.sec1(dur.toScala)
+      val obs    = if (logObs && success) s" $yellow$displayObs$reset" else ""
+      val err    = if (!success) s" $red$displayObs$reset" else ""
+      F.point {
+        println(s"$icon Observation $grey$durStr$reset$obs$err")
+      }
+    }
   }
 }
 
