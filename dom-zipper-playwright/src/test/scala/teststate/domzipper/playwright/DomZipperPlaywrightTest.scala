@@ -6,7 +6,7 @@ import teststate.domzipper.DomZipperException
 import utest._
 
 /*
-:dep com.microsoft.playwright:playwright:1.65.2
+:dep com.microsoft.playwright:playwright:1.66.0
 import com.microsoft.playwright._
 import scala.jdk.CollectionConverters._
 val playwright = Playwright.create()
