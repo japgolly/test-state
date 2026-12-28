@@ -14,7 +14,7 @@ object Dependencies {
     val jsoup           = "1.24.1"
     val microlibs       = "4.3.0"
     val nyaya           = "1.2.0"
-    val playwright      = "1.66.0"
+    val playwright      = "1.66.1"
     val scala2          = "2.13.18"
     val scala3          = "3.3.9"
     val scalaJsDom      = "2.8.1"
