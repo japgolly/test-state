@@ -10,7 +10,7 @@ object Dependencies {
 
     // Exported
     val cats            = "2.13.0"
-    val catsEffect      = "3.7.1"
+    val catsEffect      = "3.7.2"
     val jsoup           = "1.24.1"
     val microlibs       = "4.3.0"
     val nyaya           = "1.2.0"
